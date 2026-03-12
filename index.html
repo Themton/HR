@@ -371,7 +371,7 @@ function parseAttendance(wb) {
     if(!name)continue;
     
     let tp="รายวัน",rate=352;
-    if(payData.length){const nm=name.split(/\s+/);const m=payData.find(p=>nm.some(n=>n.length>1&&(p.name.includes(n)||p.nick===n)));if(m){if(m.pos.includes("รายวัน")||m.pos.includes("แพ็ค")){tp="รายวัน";rate=352}else{tp="ประจำ/เดือน";rate=400}}}
+    if(payData.length){const nm=name.split(/\s+/);const m=payData.find(p=>nm.some(n=>n.length>1&&((p.name||"").indexOf(n)>=0||p.nick===n)));if(m){if((m.pos||"").indexOf("รายวัน")>=0||(m.pos||"").indexOf("แพ็ค")>=0){tp="รายวัน";rate=352}else{tp="ประจำ/เดือน";rate=400}}}
     
     let work=0,late=0,leave=0,lateMin=0,ded=0,halfCt=0;const daily=[];
     for(let c=2;c<Math.min(r.length,35);c++){
@@ -726,7 +726,7 @@ function renderDashboard() {
 
 function renderPayroll() {
   if (!payData.length) return `<div style="max-width:500px;margin:40px auto">${makeUploadZone("pay2","📊 Import ไฟล์เงินเดือน (.xlsx)","อัปโหลดไฟล์ตรวจสอบเงินเดือนรายเดือน","bl","pay")}${gsConnected?`<div style="margin-top:12px;text-align:center"><button class="btn btn-blue" onclick="gsLoad('Payroll')">หรือ โหลดจาก Google Sheet</button></div>`:""}</div>`;
-  const data = payData.filter(e=>e.name.includes(searchQ)||e.nick.includes(searchQ)||e.pos.includes(searchQ));
+  const data = payData.filter(e=>(e.name||"").indexOf(searchQ)>=0||(e.nick||"").indexOf(searchQ)>=0||(e.pos||"").indexOf(searchQ)>=0);
   let html = `<div class="cards">`;
   [{l:"เงินเดือนรวม",v:"฿"+fmt(payData.reduce((s,e)=>s+e.sal,0)),c:"bl"},{l:"รายหัก",v:"-฿"+fmt(payData.reduce((s,e)=>s+e.totDed,0)),c:"rd"},{l:"สุทธิ",v:"฿"+fmt(payData.reduce((s,e)=>s+e.net,0)),c:"gn"},{l:"คอม",v:"฿"+fmt(payData.reduce((s,e)=>s+(e.comm||0),0)),c:"pp"}].forEach(d => {
     html += `<div class="card"><div class="card-label">${d.l}</div><div class="card-value" style="color:var(--${d.c});margin-top:4px">${d.v}</div></div>`;
@@ -736,7 +736,7 @@ function renderPayroll() {
   html += `<div style="overflow-x:auto"><table><thead><tr><th>พนักงาน</th><th>ตำแหน่ง</th><th>เงินเดือน</th><th>เบี้ยขยัน</th><th>ปกส.</th><th>ภาษี</th><th>เบิก</th><th>สุทธิ</th><th>คอม</th><th></th></tr></thead><tbody>`;
   data.forEach((e,i) => {
     const pi = payData.indexOf(e);
-    const posClass = e.pos.includes("กรรมการ")?"tp":e.pos.includes("ประจำ")?"tb":e.pos.includes("แอดมิน")?"tg":e.pos.includes("รายเดือน")?"tc":"to";
+    const posClass = (e.pos||"").indexOf("กรรมการ")>=0?"tp":(e.pos||"").indexOf("ประจำ")>=0?"tb":(e.pos||"").indexOf("แอดมิน")>=0?"tg":(e.pos||"").indexOf("รายเดือน")>=0?"tc":"to";
     html += `<tr><td><div class="emp"><div class="avatar" style="background:${GRADS[i%8]}">${e.name.substring(0,2)}</div><div><div class="emp-name">${e.name}</div>${e.nick?`<div class="emp-sub">${e.nick}</div>`:""}</div></div></td>
     <td><span class="tag ${posClass}">${e.pos}</span></td>
     <td class="mono">${fmt(e.sal)}</td><td>${e.dil?`<span class="mono" style="color:var(--gn)">+${fmt(e.dil)}</span>`:"-"}</td>
@@ -764,7 +764,7 @@ function renderEmail() {
 
 function renderDeduction() {
   if (!attData.length) return `<div style="max-width:500px;margin:40px auto">${payData.length?`<div style="margin-bottom:14px;padding:10px;background:var(--gnb);border:1px solid rgba(34,214,122,.2);border-radius:8px;font-size:11px;color:var(--gn)">✓ มีข้อมูลเงินเดือน ${payData.length} คน — จับคู่อัตโนมัติ</div>`:""} ${makeUploadZone("att2","⏰ Import ไฟล์ลงเวลา","ไฟล์ Finger Scan รายเดือน","pp","att")}${gsConnected?`<div style="margin-top:12px;text-align:center"><button class="btn btn-blue" onclick="gsLoad('Attendance')">หรือ โหลดจาก Google Sheet</button></div>`:""}</div>`;
-  const data = attData.filter(a=>a.name.includes(searchQ)||a.id.includes(searchQ));
+  const data = attData.filter(a=>(a.name||"").indexOf(searchQ)>=0||(a.id||"").indexOf(searchQ)>=0);
   const totalDed = attData.reduce((s,a)=>s+a.ded,0);
   let html = `<div class="cards">`;
   [{l:"หักสายรวม",v:"฿"+fmt(totalDed),c:"rd"},{l:"คนสาย",v:attData.filter(a=>a.late>0).length,c:"or"},{l:"ครั้งสาย",v:attData.reduce((s,a)=>s+a.late,0),c:"yw"},{l:"หักครึ่งวัน",v:attData.reduce((s,a)=>s+a.halfCt,0)+" ครั้ง",c:"pp"}].forEach(d=>{
@@ -841,7 +841,7 @@ function renderLeave() {
     </div>`;
   }
 
-  const fLeave = leaveData.filter(e => e.name.includes(searchQ) || e.nick.includes(searchQ));
+  const fLeave = leaveData.filter(e => (e.name||"").indexOf(searchQ) >= 0 || (e.nick||"").indexOf(searchQ) >= 0);
   const months = [...new Set(leaveData.flatMap(e => e.months.map(m => m.month)))];
   const totSick = leaveData.reduce((s,e) => s + e.totSick, 0);
   const totPers = leaveData.reduce((s,e) => s + e.totPers, 0);
@@ -1060,7 +1060,7 @@ function importEmpsFromPayroll() {
     if (!exists) {
       empData.push({
         id: newEmpId(), name: p.name, nick: p.nick, phone: "", email: p.email,
-        idCard: "", pos: p.pos, dept: "", type: p.pos.includes("รายวัน")?"รายวัน":p.pos.includes("รายเดือน")?"รายเดือน":"ประจำ",
+        idCard: "", pos: p.pos, dept: "", type: (p.pos||"").indexOf("รายวัน")>=0?"รายวัน":(p.pos||"").indexOf("รายเดือน")>=0?"รายเดือน":"ประจำ",
         startDate: "", sal: p.sal, bank: p.bank, acct: p.acct,
         address: "", emergency: "", emergencyPhone: "", status: "ปกติ", note: ""
       });
@@ -1073,7 +1073,7 @@ function importEmpsFromPayroll() {
 }
 
 function renderEmployees() {
-  const fEmp = empData.filter(e => e.name.includes(searchQ) || e.nick.includes(searchQ) || e.id.includes(searchQ) || e.pos.includes(searchQ) || e.dept.includes(searchQ));
+  const fEmp = empData.filter(e => (e.name||"").indexOf(searchQ)>=0 || (e.nick||"").indexOf(searchQ)>=0 || (e.id||"").indexOf(searchQ)>=0 || (e.pos||"").indexOf(searchQ)>=0 || (e.dept||"").indexOf(searchQ)>=0);
   const active = empData.filter(e => e.status === "ปกติ" || e.status === "ทดลองงาน").length;
   const trial = empData.filter(e => e.status === "ทดลองงาน").length;
   const depts = [...new Set(empData.map(e => e.dept).filter(Boolean))];
