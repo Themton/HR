@@ -172,6 +172,8 @@ tbody tr{transition:all .1s}tbody tr:hover{background:var(--cd2)}tbody tr:last-c
 let currentPage = "dashboard";
 let payData = [], payFile = "", attData = [], attFile = "";
 let empData = [];
+let leaveData = []; // {name, nick, months: [{month, sickRemain, persRemain, sick, personal, half, absent}]}
+let leaveFile = "";
 let searchQ = "";
 let gsUrl = localStorage.getItem("gs_url") || "https://script.google.com/macros/s/AKfycbyQliPCZzinkrA7Ssn0sOloX6362g0PHzBoS2C_CGBFNYhv9ZZBb-l9Uw7g2fzNBWz8Iw/exec";
 let gsConnected = false;
@@ -390,6 +392,104 @@ function parseAttendance(wb) {
   return data;
 }
 
+function parseLeave(wb) {
+  console.log("[HR] parseLeave sheets:", wb.SheetNames);
+  // Each sheet = one month (มกราคม, กุมภาพันธ์, ...)
+  const monthSheets = wb.SheetNames.filter(s => !s.match(/^Sheet\d*$/i));
+  const empMap = {}; // name → {nick, months:[]}
+  
+  monthSheets.forEach(monthName => {
+    const ws = wb.Sheets[monthName];
+    const rows = XLSX.utils.sheet_to_json(ws, {header:1});
+    if (rows.length < 3) return;
+    
+    // Find header row (look for "ชื่อ" or "รายการ")
+    let hdrRow = 0;
+    for (let i = 0; i < Math.min(rows.length, 3); i++) {
+      if (rows[i] && rows[i].some(c => String(c||"").includes("ชื่อ"))) { hdrRow = i; break; }
+    }
+    const hdr = (rows[hdrRow]||[]).map(h => String(h||"").trim());
+    
+    // Find summary columns by header names in row after header (row 2 usually has day numbers + summary labels)
+    let sumRow = hdrRow + 1;
+    const sumHdr = (rows[sumRow]||[]).map(h => String(h||"").trim());
+    
+    // Find indices
+    let colSick = -1, colPers = -1, colHalf = -1, colAbsent = -1;
+    for (let c = 0; c < sumHdr.length; c++) {
+      const v = sumHdr[c];
+      if (v.includes("ลาป่วย")) colSick = c;
+      else if (v.includes("ลากิจ")) colPers = c;
+      else if (v.includes("ครึ่งวัน")) colHalf = c;
+      else if (v.includes("ขาดงาน") || v.includes("ขาด")) colAbsent = c;
+    }
+    // Also check header row for summary
+    for (let c = 0; c < hdr.length; c++) {
+      const v = hdr[c];
+      if (v === "สรุป" || v.includes("ลาป่วย")) { if (colSick<0) colSick = c; }
+    }
+    console.log("[HR] Leave month:", monthName, "sumCols: sick=", colSick, "pers=", colPers, "half=", colHalf, "absent=", colAbsent);
+    
+    // Find name/nick/remain columns
+    const colName = hdr.findIndex(h => h.includes("ชื่อ") && !h.includes("เล่น"));
+    const colNick = hdr.findIndex(h => h.includes("เล่น"));
+    const colSickRem = hdr.findIndex(h => h.includes("ลาป่วย") && h.includes("คงเหลือ"));
+    const colPersRem = hdr.findIndex(h => h.includes("ลากิจ") && h.includes("คงเหลือ"));
+    
+    // Parse employee rows (start after header + day-number row)
+    for (let i = sumRow + 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r) continue;
+      const num = r[0];
+      if (num === undefined || num === null || num === "") continue;
+      if (isNaN(Number(num))) continue; // skip non-number rows
+      
+      const name = String(r[colName >= 0 ? colName : 1] || "").trim();
+      if (!name) continue;
+      const nick = String(r[colNick >= 0 ? colNick : 2] || "").trim();
+      
+      const sickRemain = Number(r[colSickRem >= 0 ? colSickRem : 3]) || 0;
+      const persRemain = colPersRem >= 0 ? r[colPersRem] : r[4];
+      // Handle "3 วันครึ่ง" format
+      let persRemainNum = 0;
+      if (typeof persRemain === "number") persRemainNum = persRemain;
+      else if (persRemain) { const m = String(persRemain).match(/(\d+\.?\d*)/); if (m) persRemainNum = parseFloat(m[1]); }
+      
+      const sick = Number(colSick >= 0 ? r[colSick] : 0) || 0;
+      const personal = Number(colPers >= 0 ? r[colPers] : 0) || 0;
+      const half = Number(colHalf >= 0 ? r[colHalf] : 0) || 0;
+      const absent = Number(colAbsent >= 0 ? r[colAbsent] : 0) || 0;
+      
+      if (!empMap[name]) empMap[name] = { nick, months: [] };
+      empMap[name].months.push({
+        month: monthName,
+        sickRemain: sickRemain,
+        persRemain: persRemainNum,
+        sick, personal, half, absent,
+        total: sick + personal + half * 0.5 + absent
+      });
+    }
+  });
+  
+  // Convert to array
+  const result = Object.entries(empMap).map(([name, data]) => {
+    const latest = data.months[data.months.length - 1] || {};
+    const totSick = data.months.reduce((s, m) => s + m.sick, 0);
+    const totPers = data.months.reduce((s, m) => s + m.personal, 0);
+    const totHalf = data.months.reduce((s, m) => s + m.half, 0);
+    const totAbsent = data.months.reduce((s, m) => s + m.absent, 0);
+    return {
+      name, nick: data.nick, months: data.months,
+      sickRemain: latest.sickRemain || 0,
+      persRemain: latest.persRemain || 0,
+      totSick, totPers, totHalf, totAbsent,
+      totDays: totSick + totPers + totHalf * 0.5 + totAbsent
+    };
+  });
+  console.log("[HR] parseLeave result:", result.length, "employees,", monthSheets.length, "months");
+  return result;
+}
+
 // ===== FILE UPLOAD =====
 function handleUpload(type, file) {
   if (!file) { toast("ไม่ได้เลือกไฟล์", "err"); return; }
@@ -423,6 +523,15 @@ function handleUpload(type, file) {
         } else {
           toast("โหลดเงินเดือน " + payData.length + " คน จาก " + file.name + " ✓");
           if (gsConnected) gsSave("Payroll");
+        }
+      } else if (type === "leave") {
+        leaveData = parseLeave(wb);
+        leaveFile = file.name;
+        if (leaveData.length === 0) {
+          toast("อ่านไฟล์ได้ แต่ไม่พบข้อมูลการลา — เช็คว่ามี Sheet รายเดือน", "err");
+        } else {
+          const months = [...new Set(leaveData.flatMap(e => e.months.map(m => m.month)))];
+          toast("โหลดข้อมูลลา " + leaveData.length + " คน · " + months.length + " เดือน ✓");
         }
       } else {
         attData = parseAttendance(wb);
@@ -513,7 +622,7 @@ function renderNav() {
     const active = currentPage === m.k ? " active" : "";
     let extra = "";
     if (m.k === "deduction" && attData.filter(a=>a.late>0).length) extra = `<span class="menu-badge">${attData.filter(a=>a.late>0).length}</span>`;
-    if (m.k === "leave") { const p = 2; if(p) extra = `<span class="menu-badge">${p}</span>`; }
+    if (m.k === "leave") { if(leaveData.length) extra = `<span class="menu-ok">${leaveData.length}</span>`; }
     if (m.k === "payroll" && payData.length) extra = `<span class="menu-ok">✓</span>`;
     if (m.k === "deduction" && attData.length) extra += `<span class="menu-ok">✓</span>`;
     if (m.k === "employees" && empData.length) extra = `<span class="menu-ok">${empData.length}</span>`;
@@ -531,7 +640,8 @@ function renderNav() {
   if (payData.length || empData.length) {
     let foot = "";
     if (empData.length) foot += `👥 พนักงาน ${empData.length} คน<br>`;
-    if (payData.length) foot += `📊 ${payFile} · ${payData.length} คน<br>💰 สุทธิ: ฿${fmt(payData.reduce((s,e)=>s+e.net,0))}`;
+    if (payData.length) foot += `📊 ${payFile} · ${payData.length} คน<br>💰 สุทธิ: ฿${fmt(payData.reduce((s,e)=>s+e.net,0))}<br>`;
+    if (leaveData.length) foot += `📅 ลา ${leaveData.length} คน`;
     document.getElementById("sb-footer").innerHTML = foot || "📂 Import ไฟล์ที่แดชบอร์ด";
   } else {
     document.getElementById("sb-footer").textContent = gsConnected ? "🔗 Google Sheet เชื่อมต่อแล้ว" : "📂 Import ไฟล์ที่แดชบอร์ด";
@@ -560,7 +670,8 @@ function renderDashboard() {
   const totalNet = payData.reduce((s,e)=>s+e.net,0);
   const totalDed = attData.reduce((s,a)=>s+a.ded,0);
   let html = `<div class="cards">`;
-  [{l:"พนักงาน",v:empData.length||payData.length||"-",c:"bl"},{l:"สุทธิรวม",v:payData.length?"฿"+fmt(totalNet):"-",c:"gn"},{l:"หักสายรวม",v:attData.length?"-฿"+fmt(totalDed):"-",c:"rd"},{l:"รออนุมัติลา",v:2,c:"yw"}].forEach(d => {
+  const totLeave = leaveData.reduce((s,e)=>s+e.totDays,0);
+  [{l:"พนักงาน",v:empData.length||payData.length||"-",c:"bl"},{l:"สุทธิรวม",v:payData.length?"฿"+fmt(totalNet):"-",c:"gn"},{l:"หักสายรวม",v:attData.length?"-฿"+fmt(totalDed):"-",c:"rd"},{l:"ลารวม",v:leaveData.length?totLeave+" วัน":"-",c:"yw"}].forEach(d => {
     html += `<div class="card"><div class="card-label">${d.l}</div><div class="card-value" style="color:var(--${d.c});margin-top:4px">${d.v}</div></div>`;
   });
   html += `</div>`;
@@ -572,9 +683,10 @@ function renderDashboard() {
   html += `</div>`;
 
   // Upload zones
-  html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px">`;
-  html += payData.length ? makeUploadDone("📊 สลิปเงินเดือน", payFile + " — " + payData.length + " คน", "clearPay()") : makeUploadZone("pay1","📊 Import สลิปเงินเดือน",".xlsx ไฟล์ตรวจสอบเงินเดือน","bl","pay");
-  html += attData.length ? makeUploadDone("⏰ ข้อมูลลงเวลา", attFile + " — " + attData.length + " คน", "clearAtt()") : makeUploadZone("att1","⏰ Import ลงเวลา",".xlsx ไฟล์ Finger Scan","pp","att");
+  html += `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:18px">`;
+  html += payData.length ? makeUploadDone("📊 สลิปเงินเดือน", payFile + " — " + payData.length + " คน", "clearPay()") : makeUploadZone("pay1","📊 Import เงินเดือน",".xlsx ตรวจสอบเงินเดือน","bl","pay");
+  html += attData.length ? makeUploadDone("⏰ ข้อมูลลงเวลา", attFile + " — " + attData.length + " คน", "clearAtt()") : makeUploadZone("att1","⏰ Import ลงเวลา",".xlsx Finger Scan","pp","att");
+  html += leaveData.length ? makeUploadDone("📅 ข้อมูลลา", leaveFile + " — " + leaveData.length + " คน", "clearLeave()") : makeUploadZone("lv1","📅 Import ลา",".xlsx ไฟล์ CRM ลา","yw","leave");
   html += `</div>`;
 
   // Rules + Top5
@@ -677,16 +789,112 @@ function renderAttendance() {
   return html;
 }
 
+function clearLeave() { leaveData = []; leaveFile = ""; renderNav(); render(); }
+
+function showLeaveDetail(idx) {
+  const e = leaveData[idx]; if(!e) return;
+  let html = `<div style="display:flex;gap:6px;margin-bottom:14px">`;
+  [{v:e.sickRemain,l:"ป่วยคงเหลือ",c:"pp"},{v:e.persRemain,l:"กิจคงเหลือ",c:"bl"},{v:e.totSick,l:"ลาป่วยรวม",c:"pp"},{v:e.totPers,l:"ลากิจรวม",c:"rd"},{v:e.totHalf,l:"ครึ่งวัน",c:"or"},{v:e.totAbsent,l:"ขาดงาน",c:"rd"}].forEach(d => {
+    html += `<div style="flex:1;padding:8px;background:var(--${d.c}b);border-radius:7px;text-align:center"><div class="mono fw7" style="color:var(--${d.c});font-size:14px">${d.v}</div><div style="font-size:8px;color:var(--${d.c})">${d.l}</div></div>`;
+  });
+  html += `</div>`;
+  html += `<div style="font-size:12px;font-weight:700;margin-bottom:8px">รายเดือน</div>`;
+  e.months.forEach(m => {
+    const hasLeave = m.sick || m.personal || m.half || m.absent;
+    html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 12px;background:${hasLeave?"var(--ywb)":"var(--inp)"};border:1px solid ${hasLeave?"rgba(255,184,77,.2)":"var(--bd2)"};border-radius:7px;margin-bottom:4px">`;
+    html += `<div><div class="fw7" style="font-size:12px">${m.month}</div><div style="font-size:9px;color:var(--t3)">คงเหลือ: ป่วย ${m.sickRemain} · กิจ ${m.persRemain}</div></div>`;
+    html += `<div style="display:flex;gap:6px">`;
+    if (m.sick) html += `<span class="tag tp">ป่วย ${m.sick}</span>`;
+    if (m.personal) html += `<span class="tag tr">กิจ ${m.personal}</span>`;
+    if (m.half) html += `<span class="tag to">½วัน ${m.half}</span>`;
+    if (m.absent) html += `<span class="tag tr" style="background:var(--rdb)">ขาด ${m.absent}</span>`;
+    if (!hasLeave) html += `<span class="tag tg">ไม่มีลา</span>`;
+    html += `</div></div>`;
+  });
+  openModal("📅 สรุปลา — " + e.name + " (" + e.nick + ")", html);
+}
+
 function renderLeave() {
-  const leaves = [{id:1,name:"สุจารินทร์ จันทร์ทิพย์",type:"ลากิจ",start:"2026-02-09",end:"2026-02-10",days:2,status:"approved",reason:"ธุระส่วนตัว"},{id:2,name:"วิชญาดา แสงสว่าง",type:"ลาป่วย",start:"2026-02-03",end:"2026-02-06",days:4,status:"approved",reason:"ไข้หวัด"},{id:3,name:"สุทธิพงษ์ ปลัดยศ",type:"ลาพักร้อน",start:"2026-03-10",end:"2026-03-12",days:3,status:"pending",reason:"พักผ่อนประจำปี"},{id:4,name:"ธนากานต์ แสงรัตน์",type:"ลากิจ",start:"2026-03-05",end:"2026-03-05",days:1,status:"pending",reason:"ทำธุระธนาคาร"}];
-  let html = `<div class="tbl"><div class="tbl-head"><span class="tbl-title">คำขอลา</span></div><table><thead><tr><th>พนักงาน</th><th>ประเภท</th><th>เริ่ม</th><th>สิ้นสุด</th><th>วัน</th><th>เหตุผล</th><th>สถานะ</th></tr></thead><tbody>`;
-  leaves.forEach(l => {
-    const tc = l.type==="ลาป่วย"?"tr":l.type==="ลาพักร้อน"?"tb":"tp";
-    const sc = l.status==="approved"?"tg":l.status==="rejected"?"tr":"ty";
-    const sl = l.status==="approved"?"อนุมัติ":l.status==="rejected"?"ปฏิเสธ":"รออนุมัติ";
-    html += `<tr><td class="emp-name">${l.name}</td><td><span class="tag ${tc}">${l.type}</span></td><td>${l.start}</td><td>${l.end}</td><td class="mono fw7">${l.days}</td><td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.reason}</td><td><span class="tag ${sc}">${sl}</span></td></tr>`;
+  // No data → show upload
+  if (!leaveData.length) {
+    return `<div style="max-width:500px;margin:40px auto">
+      ${makeUploadZone("leave1","📅 Import ไฟล์ลา (.xlsx)","ไฟล์ CRM ลา (แต่ละ Sheet = 1 เดือน)","yw","leave")}
+      ${gsConnected?`<div style="margin-top:12px;text-align:center"><button class="btn btn-blue" onclick="gsLoad('Leaves')">หรือ โหลดจาก Google Sheet</button></div>`:""}
+    </div>`;
+  }
+
+  const fLeave = leaveData.filter(e => e.name.includes(searchQ) || e.nick.includes(searchQ));
+  const months = [...new Set(leaveData.flatMap(e => e.months.map(m => m.month)))];
+  const totSick = leaveData.reduce((s,e) => s + e.totSick, 0);
+  const totPers = leaveData.reduce((s,e) => s + e.totPers, 0);
+  const totHalf = leaveData.reduce((s,e) => s + e.totHalf, 0);
+  const totAbsent = leaveData.reduce((s,e) => s + e.totAbsent, 0);
+
+  let html = `<div class="cards">`;
+  [{l:"ลาป่วยรวม",v:totSick+" วัน",c:"pp"},{l:"ลากิจรวม",v:totPers+" วัน",c:"rd"},{l:"ครึ่งวัน",v:totHalf,c:"or"},{l:"ขาดงาน",v:totAbsent||"0",c:"rd"}].forEach(d => {
+    html += `<div class="card"><div class="card-label">${d.l}</div><div class="card-value" style="color:var(--${d.c});margin-top:4px">${d.v}</div></div>`;
+  }); html += `</div>`;
+
+  // Info bar
+  html += `<div style="display:flex;gap:6px;margin-bottom:10px;padding:7px 10px;background:var(--cd);border:1px solid var(--bd2);border-radius:6px;flex-wrap:wrap;align-items:center">`;
+  html += `<span style="font-size:10px;color:var(--t3);font-weight:600">📅 ${leaveFile}</span>`;
+  months.forEach(m => { html += `<span class="tag tb">${m}</span>`; });
+  html += `<span class="tag tg">${leaveData.length} คน</span>`;
+  html += `<button class="btn btn-sec btn-sm" style="margin-left:auto" onclick="clearLeave()">เปลี่ยนไฟล์</button></div>`;
+
+  // Top leavers
+  const topLeave = [...leaveData].sort((a,b) => b.totDays - a.totDays).filter(a => a.totDays > 0).slice(0, 5);
+  if (topLeave.length) {
+    html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px">`;
+    html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">🏆 ลามากที่สุด</span></div>`;
+    topLeave.forEach((a, i) => {
+      const idx = leaveData.indexOf(a);
+      html += `<div class="rank" style="cursor:pointer" onclick="showLeaveDetail(${idx})"><div class="rank-num" style="background:${i<3?"var(--rdb)":"var(--inp)"};color:${i<3?"var(--rd)":"var(--t3)"}">${i+1}</div><div style="flex:1"><div class="emp-name">${a.name}</div><div class="emp-sub">${a.nick} · ป่วย ${a.totSick} กิจ ${a.totPers}${a.totHalf?" ½ "+a.totHalf:""}</div></div><span class="mono fw7" style="color:var(--rd);font-size:12px">${a.totDays} วัน</span></div>`;
+    });
+    html += `</div>`;
+
+    // Leave remaining low
+    const lowRemain = [...leaveData].sort((a,b) => (a.sickRemain+a.persRemain) - (b.sickRemain+b.persRemain)).slice(0, 5);
+    html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">⚠️ วันลาเหลือน้อย</span></div>`;
+    lowRemain.forEach((a, i) => {
+      const idx = leaveData.indexOf(a);
+      const total = a.sickRemain + a.persRemain;
+      html += `<div class="rank" style="cursor:pointer" onclick="showLeaveDetail(${idx})"><div class="rank-num" style="background:${total<=5?"var(--rdb)":"var(--ywb)"};color:${total<=5?"var(--rd)":"var(--yw)"}">${i+1}</div><div style="flex:1"><div class="emp-name">${a.name}</div><div class="emp-sub">${a.nick}</div></div><div style="text-align:right"><div class="mono fw7" style="color:${a.sickRemain<=5?"var(--rd)":"var(--pp)"};font-size:11px">ป่วย ${a.sickRemain}</div><div class="mono fw7" style="color:${a.persRemain<=1?"var(--rd)":"var(--bl)"};font-size:11px">กิจ ${a.persRemain}</div></div></div>`;
+    });
+    html += `</div></div>`;
+  }
+
+  // Full table
+  html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">สรุปการลา (${fLeave.length} คน)</span><div class="search-box"><input placeholder="ค้นหา..." value="${searchQ}" oninput="searchQ=this.value;render()"></div></div>`;
+  html += `<div style="overflow-x:auto"><table><thead><tr><th>พนักงาน</th><th>ป่วย คงเหลือ</th><th>กิจ คงเหลือ</th>`;
+  months.forEach(m => { html += `<th>${m}</th>`; });
+  html += `<th>รวมลา</th><th>ขาดงาน</th><th></th></tr></thead><tbody>`;
+
+  fLeave.forEach((e, fi) => {
+    const idx = leaveData.indexOf(e);
+    html += `<tr>`;
+    html += `<td><div class="emp"><div class="avatar" style="background:${GRADS[idx%8]}">${e.name.substring(0,2)}</div><div><div class="emp-name">${e.name}</div><div class="emp-sub">${e.nick}</div></div></div></td>`;
+    html += `<td><span class="mono fw7" style="color:${e.sickRemain<=5?"var(--rd)":"var(--pp)"}">${e.sickRemain}</span></td>`;
+    html += `<td><span class="mono fw7" style="color:${e.persRemain<=1?"var(--rd)":"var(--bl)"}">${e.persRemain}</span></td>`;
+    months.forEach(mn => {
+      const md = e.months.find(m => m.month === mn);
+      if (!md || (!md.sick && !md.personal && !md.half)) {
+        html += `<td style="color:var(--t3)">-</td>`;
+      } else {
+        let parts = [];
+        if (md.sick) parts.push(`<span style="color:var(--pp)">ป${md.sick}</span>`);
+        if (md.personal) parts.push(`<span style="color:var(--rd)">ก${md.personal}</span>`);
+        if (md.half) parts.push(`<span style="color:var(--or)">½${md.half}</span>`);
+        html += `<td style="font-size:10px">${parts.join(" ")}</td>`;
+      }
+    });
+    html += `<td class="mono fw7" style="color:${e.totDays>5?"var(--rd)":e.totDays>0?"var(--yw)":"var(--gn)"}">${e.totDays||"-"}</td>`;
+    html += `<td>${e.totAbsent?`<span class="tag tr">${e.totAbsent}</span>`:"-"}</td>`;
+    html += `<td><button class="icon-btn" onclick="showLeaveDetail(${idx})">👁</button></td>`;
+    html += `</tr>`;
   });
   html += `</tbody></table></div>`;
+  html += `<div class="tbl-foot"><span style="color:var(--t3)">${fLeave.length} คน · ${months.length} เดือน</span><span style="font-size:11px">ป่วย <span class="mono fw7" style="color:var(--pp)">${totSick}</span> · กิจ <span class="mono fw7" style="color:var(--rd)">${totPers}</span> · ½ <span class="mono fw7" style="color:var(--or)">${totHalf}</span></span></div></div>`;
   return html;
 }
 
