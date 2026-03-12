@@ -173,7 +173,7 @@ let currentPage = "dashboard";
 let payData = [], payFile = "", attData = [], attFile = "";
 let empData = [];
 let searchQ = "";
-let gsUrl = localStorage.getItem("gs_url") || "";
+let gsUrl = localStorage.getItem("gs_url") || "https://script.google.com/macros/s/AKfycbyQliPCZzinkrA7Ssn0sOloX6362g0PHzBoS2C_CGBFNYhv9ZZBb-l9Uw7g2fzNBWz8Iw/exec";
 let gsConnected = false;
 let editEmpIdx = -1; // -1=new, >=0=edit
 
@@ -205,12 +205,34 @@ async function gsCall(action, sheet, data) {
   if (!gsUrl) throw new Error("ยังไม่ได้เชื่อมต่อ");
   let url = gsUrl + "?action=" + action + "&sheet=" + encodeURIComponent(sheet||"");
   if (data) url += "&data=" + encodeURIComponent(JSON.stringify(data));
+  console.log("[GS] Call:", action, sheet, url.substring(0, 120) + "...");
   try {
-    const r = await fetch(url, {redirect:"follow"});
-    if (!r.ok) throw new Error("HTTP " + r.status);
+    // Google Apps Script redirects to googleusercontent.com — must follow
+    const r = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      headers: { "Accept": "application/json" }
+    });
+    console.log("[GS] Response status:", r.status, r.url.substring(0, 80));
     const text = await r.text();
-    try { return JSON.parse(text); } catch(pe) { throw new Error("Invalid response: " + text.substring(0,100)); }
-  } catch(fe) { throw new Error(fe.message); }
+    console.log("[GS] Response body:", text.substring(0, 200));
+    
+    // Check if we got HTML instead of JSON (common GAS error)
+    if (text.trim().startsWith("<!DOCTYPE") || text.trim().startsWith("<html")) {
+      throw new Error("ได้ HTML กลับมาแทน JSON — เช็คว่า Deploy เป็น Web App + Anyone แล้ว");
+    }
+    
+    try { 
+      const json = JSON.parse(text); 
+      console.log("[GS] Parsed OK:", json.status);
+      return json; 
+    } catch(pe) { 
+      throw new Error("ตอบกลับไม่ใช่ JSON: " + text.substring(0, 80)); 
+    }
+  } catch(fe) { 
+    console.error("[GS] Error:", fe);
+    throw fe; 
+  }
 }
 
 async function gsConnect() {
@@ -283,43 +305,156 @@ async function gsSaveEmployees() {
 
 // ===== PARSE EXCEL =====
 function parsePayroll(wb) {
-  const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{header:1}),data=[];
-  for(let i=1;i<rows.length;i++){const r=rows[i];if(!r||!r[0]||String(r[0]).includes("รวม"))continue;const name=String(r[0]||"").trim();if(!name||name==="ชื่อ - นามสกุล")continue;const sal=Number(r[5])||0,net=Number(r[13])||0;if(!sal&&!net)continue;
-  data.push({name,nick:String(r[1]||"").trim(),bank:String(r[2]||"").trim(),acct:String(r[3]||"").trim(),pos:String(r[4]||"").trim(),sal,dil:Number(r[6])||0,totIn:Number(r[7])||sal+(Number(r[6])||0),dLeave:Number(r[8])||0,dTax:Number(r[9])||0,dSS:Number(r[10])||0,dAdv:Number(r[11])||0,totDed:Number(r[12])||0,net,comm:Number(r[14])||0,email:name.replace(/\s+/g,".").replace(/-/g,"").substring(0,20).toLowerCase()+"@themt.com"});}return data;
+  const ws=wb.Sheets[wb.SheetNames[0]],allRows=XLSX.utils.sheet_to_json(ws,{header:1}),data=[];
+  if(!allRows.length){console.warn("[HR] Empty sheet");return data;}
+  
+  // Find header row (look for "ชื่อ" or "นามสกุล" or "เงินเดือน")
+  let hdrIdx = 0;
+  for(let i=0;i<Math.min(allRows.length,5);i++){
+    const row = allRows[i];
+    if(!row)continue;
+    const joined = row.map(c=>String(c||"")).join(" ");
+    if(joined.includes("ชื่อ")||joined.includes("นามสกุล")||joined.includes("เงินเดือน")){hdrIdx=i;break;}
+  }
+  const headers = (allRows[hdrIdx]||[]).map(h=>String(h||"").trim());
+  console.log("[HR] parsePayroll header row:", hdrIdx, headers);
+  
+  // Try to find columns by name
+  function findCol(names){for(const n of names){const i=headers.findIndex(h=>h.includes(n));if(i>=0)return i;}return -1;}
+  const colName=findCol(["ชื่อ - นามสกุล","ชื่อ-นามสกุล","ชื่อ นามสกุล","ชื่อ"]);
+  const colNick=findCol(["ชื่อเล่น","เล่น"]);
+  const colBank=findCol(["ธนาคาร"]);
+  const colAcct=findCol(["เลขบัญชี","บัญชี"]);
+  const colPos=findCol(["ตำแหน่ง"]);
+  const colSal=findCol(["เงินเดือน"]);
+  const colDil=findCol(["เบี้ยขยัน","ขยัน"]);
+  const colTotIn=findCol(["รวมรายรับ","รวมรับ"]);
+  const colDLeave=findCol(["หักลา"]);
+  const colTax=findCol(["ภาษี"]);
+  const colSS=findCol(["ประกันสังคม","ปกส"]);
+  const colAdv=findCol(["เบิกล่วงหน้า","เบิก","ล่วงหน้า"]);
+  const colTotDed=findCol(["รวมรายจ่าย","รวมหัก","รวมจ่าย"]);
+  const colNet=findCol(["สุทธิ"]);
+  const colComm=findCol(["คอมมิชชั่น","คอม","commission"]);
+  
+  // Use detected or fallback to position
+  const ci={name:colName>=0?colName:0,nick:colNick>=0?colNick:1,bank:colBank>=0?colBank:2,acct:colAcct>=0?colAcct:3,pos:colPos>=0?colPos:4,sal:colSal>=0?colSal:5,dil:colDil>=0?colDil:6,totIn:colTotIn>=0?colTotIn:7,dLeave:colDLeave>=0?colDLeave:8,dTax:colTax>=0?colTax:9,dSS:colSS>=0?colSS:10,dAdv:colAdv>=0?colAdv:11,totDed:colTotDed>=0?colTotDed:12,net:colNet>=0?colNet:13,comm:colComm>=0?colComm:14};
+  console.log("[HR] Column mapping:", ci);
+  
+  for(let i=hdrIdx+1;i<allRows.length;i++){
+    const r=allRows[i];if(!r||!r[ci.name])continue;
+    const name=String(r[ci.name]||"").trim();
+    if(!name||name.includes("รวม")||name==="ชื่อ - นามสกุล")continue;
+    const sal=Number(r[ci.sal])||0,net=Number(r[ci.net])||0;
+    if(!sal&&!net)continue;
+    data.push({name,nick:String(r[ci.nick]||"").trim(),bank:String(r[ci.bank]||"").trim(),acct:String(r[ci.acct]||"").trim(),pos:String(r[ci.pos]||"").trim(),sal,dil:Number(r[ci.dil])||0,totIn:Number(r[ci.totIn])||sal+(Number(r[ci.dil])||0),dLeave:Number(r[ci.dLeave])||0,dTax:Number(r[ci.dTax])||0,dSS:Number(r[ci.dSS])||0,dAdv:Number(r[ci.dAdv])||0,totDed:Number(r[ci.totDed])||0,net,comm:Number(r[ci.comm])||0,email:name.replace(/\s+/g,".").replace(/-/g,"").substring(0,20).toLowerCase()+"@themt.com"});
+  }
+  console.log("[HR] parsePayroll result:", data.length, "employees");
+  return data;
 }
 
 function parseAttendance(wb) {
-  const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{header:1}),data=[];
-  for(let i=0;i<rows.length;i++){const r=rows[i];if(!r||!r[0])continue;const id=String(r[0]).trim();if(!/^T\d+$/.test(id))continue;const name=String(r[1]||"").trim();
-  let tp="รายวัน",rate=352;if(payData.length){const nm=name.split(/\s+/);const m=payData.find(p=>nm.some(n=>n.length>1&&(p.name.includes(n)||p.nick===n)));if(m){if(m.pos.includes("รายวัน")||m.pos.includes("แพ็ค")){tp="รายวัน";rate=352}else{tp="ประจำ/เดือน";rate=400}}}
-  let work=0,late=0,leave=0,lateMin=0,ded=0,halfCt=0;const daily=[];
-  for(let c=2;c<Math.min(r.length,35);c++){const v=r[c];if(v==null||v==="")continue;const s=String(v).trim();if(["ลา","ล","L","l","p","P"].includes(s)){leave++;continue}
-  let min=null;if(typeof v==="number"&&v<1&&v>0)min=Math.round(v*24*60);else{const m=String(v).match(/(\d{1,2}):(\d{2})/);if(m)min=parseInt(m[1])*60+parseInt(m[2])}
-  if(min===null)continue;work++;const ci=String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0");
-  if(min<=540){}else if(min<=570){const lm=min-540,dd=lm*50;late++;lateMin+=lm;ded+=dd;daily.push({d:"วันที่"+c,ci,s:"late",m:lm,dd,tp:"min"})}
-  else{const lm=min-540,dd=rate/2;late++;lateMin+=lm;ded+=dd;halfCt++;daily.push({d:"วันที่"+c,ci,s:"late",m:lm,dd,tp:"half"})}}
-  data.push({id,name,tp,rate,half:rate/2,work,late,leave,lateMin,ded,halfCt,daily});}return data;
+  const ws=wb.Sheets[wb.SheetNames[0]],allRows=XLSX.utils.sheet_to_json(ws,{header:1}),data=[];
+  console.log("[HR] parseAttendance rows:", allRows.length);
+  if(!allRows.length) return data;
+  
+  // Find first data row (look for T001 pattern or skip header-like rows)
+  for(let i=0;i<allRows.length;i++){
+    const r=allRows[i];if(!r||!r[0])continue;
+    const id=String(r[0]).trim();
+    // Accept T001, T01, t001 or just numbers like 001
+    if(!/^[Tt]?\d{1,4}$/.test(id))continue;
+    const empId = id.match(/^[Tt]/) ? id.toUpperCase() : "T"+id.padStart(3,"0");
+    const name=String(r[1]||"").trim();
+    if(!name)continue;
+    
+    let tp="รายวัน",rate=352;
+    if(payData.length){const nm=name.split(/\s+/);const m=payData.find(p=>nm.some(n=>n.length>1&&(p.name.includes(n)||p.nick===n)));if(m){if(m.pos.includes("รายวัน")||m.pos.includes("แพ็ค")){tp="รายวัน";rate=352}else{tp="ประจำ/เดือน";rate=400}}}
+    
+    let work=0,late=0,leave=0,lateMin=0,ded=0,halfCt=0;const daily=[];
+    for(let c=2;c<Math.min(r.length,35);c++){
+      const v=r[c];if(v==null||v==="")continue;const s=String(v).trim();
+      if(["ลา","ล","L","l","p","P","ขาด","หยุด"].includes(s)){leave++;continue}
+      let min=null;
+      if(typeof v==="number"&&v<1&&v>0)min=Math.round(v*24*60);
+      else{const m=String(v).match(/(\d{1,2})[:\.](\d{2})/);if(m)min=parseInt(m[1])*60+parseInt(m[2])}
+      if(min===null)continue;work++;
+      const ci=String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0");
+      if(min<=540){}
+      else if(min<=570){const lm=min-540,dd=lm*50;late++;lateMin+=lm;ded+=dd;daily.push({d:"วันที่"+(c-1),ci,s:"late",m:lm,dd,tp:"min"})}
+      else{const lm=min-540,dd=rate/2;late++;lateMin+=lm;ded+=dd;halfCt++;daily.push({d:"วันที่"+(c-1),ci,s:"late",m:lm,dd,tp:"half"})}
+    }
+    data.push({id:empId,name,tp,rate,half:rate/2,work,late,leave,lateMin,ded,halfCt,daily});
+  }
+  console.log("[HR] parseAttendance result:", data.length, "employees");
+  return data;
 }
 
 // ===== FILE UPLOAD =====
 function handleUpload(type, file) {
+  if (!file) { toast("ไม่ได้เลือกไฟล์", "err"); return; }
+  if (!file.name.match(/\.(xlsx|xls)$/i)) { toast("รองรับเฉพาะไฟล์ .xlsx / .xls", "err"); return; }
+  toast("กำลังอ่าน " + file.name + " ...", "info");
+  console.log("[HR] Reading file:", file.name, file.size, "bytes");
+
   const rd = new FileReader();
-  rd.onload = ev => {
-    const wb = XLSX.read(new Uint8Array(ev.target.result), {type:"array"});
-    if (type === "pay") { payData = parsePayroll(wb); payFile = file.name; toast("โหลดเงินเดือน " + payData.length + " คน ✓"); if(gsConnected) gsSave("Payroll"); }
-    else { attData = parseAttendance(wb); attFile = file.name; toast("โหลดลงเวลา " + attData.length + " คน ✓"); if(gsConnected) gsSave("Attendance"); }
-    renderNav(); render();
+  rd.onerror = function() { toast("อ่านไฟล์ไม่ได้: " + file.name, "err"); console.error("[HR] FileReader error"); };
+  rd.onload = function(ev) {
+    try {
+      console.log("[HR] FileReader loaded, parsing XLSX...");
+      if (typeof XLSX === "undefined") { toast("XLSX library ยังไม่โหลด — รีเฟรชหน้าแล้วลองใหม่", "err"); return; }
+      const wb = XLSX.read(new Uint8Array(ev.target.result), {type:"array"});
+      console.log("[HR] Workbook sheets:", wb.SheetNames);
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const preview = XLSX.utils.sheet_to_json(ws, {header:1});
+      console.log("[HR] Total rows:", preview.length, "Row 0:", preview[0], "Row 1:", preview[1]);
+
+      if (type === "pay") {
+        payData = parsePayroll(wb);
+        payFile = file.name;
+        if (payData.length === 0) {
+          toast("อ่านไฟล์ได้ แต่ไม่พบข้อมูลพนักงาน (" + preview.length + " แถว) — เช็คฟอร์แมตไฟล์", "err");
+          console.warn("[HR] parsePayroll returned 0. Headers:", preview[0]);
+          // Show what we found
+          if (preview.length > 1) {
+            console.log("[HR] Sample row:", preview[1]);
+            console.log("[HR] Expected: ชื่อ-นามสกุล[0], ชื่อเล่น[1], ธนาคาร[2], เลขบัญชี[3], ตำแหน่ง[4], เงินเดือน[5]...");
+          }
+        } else {
+          toast("โหลดเงินเดือน " + payData.length + " คน จาก " + file.name + " ✓");
+          if (gsConnected) gsSave("Payroll");
+        }
+      } else {
+        attData = parseAttendance(wb);
+        attFile = file.name;
+        if (attData.length === 0) {
+          toast("อ่านไฟล์ได้ แต่ไม่พบข้อมูลพนักงาน (" + preview.length + " แถว) — เช็คว่ามี T001, T002...", "err");
+          console.warn("[HR] parseAttendance returned 0. Sample:", preview.slice(0, 3));
+        } else {
+          toast("โหลดลงเวลา " + attData.length + " คน จาก " + file.name + " ✓");
+          if (gsConnected) gsSave("Attendance");
+        }
+      }
+      renderNav(); render();
+    } catch (err) {
+      toast("อ่านไฟล์ผิดพลาด: " + err.message, "err");
+      console.error("[HR] Parse error:", err);
+    }
   };
   rd.readAsArrayBuffer(file);
 }
 
 function makeUploadZone(id, label, desc, color, type) {
-  return `<div class="upload-zone" id="uz-${id}" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="event.preventDefault();this.classList.remove('dragover');handleUpload('${type}',event.dataTransfer.files[0])" onclick="document.getElementById('fi-${id}').click()">
-    <input type="file" id="fi-${id}" accept=".xlsx,.xls" style="display:none" onchange="handleUpload('${type}',this.files[0])">
+  return `<div class="upload-zone" id="uz-${id}" 
+    ondragover="event.preventDefault();event.stopPropagation();this.classList.add('dragover')" 
+    ondragleave="event.preventDefault();this.classList.remove('dragover')" 
+    ondrop="event.preventDefault();event.stopPropagation();this.classList.remove('dragover');if(event.dataTransfer.files.length)handleUpload('${type}',event.dataTransfer.files[0])">
+    <input type="file" id="fi-${id}" accept=".xlsx,.xls" style="display:none" onchange="if(this.files.length)handleUpload('${type}',this.files[0])">
     <div style="font-size:36px;margin-bottom:8px;color:var(--${color})">📄</div>
     <div style="font-size:14px;font-weight:700;margin-bottom:4px">${label}</div>
-    <div style="font-size:11px;color:var(--t3)">${desc}</div>
-    <div style="font-size:10px;color:var(--t3);margin-top:8px">ลากไฟล์ .xlsx มาวาง หรือ คลิกเลือก</div></div>`;
+    <div style="font-size:11px;color:var(--t3);margin-bottom:10px">${desc}</div>
+    <button class="btn btn-blue" onclick="event.stopPropagation();var fi=document.getElementById('fi-${id}');fi.value='';fi.click()">เลือกไฟล์ .xlsx</button>
+    <div style="font-size:10px;color:var(--t3);margin-top:8px">หรือลากไฟล์มาวางที่นี่</div></div>`;
 }
 
 function makeUploadDone(label, fileName, clearFn) {
@@ -806,9 +941,20 @@ function renderEmployees() {
 }
 
 // ===== INIT =====
-renderNav();
-render();
-if (gsUrl) gsConnect();
+console.log("[HR] Initializing...");
+console.log("[HR] XLSX library:", typeof XLSX !== "undefined" ? "loaded v" + (XLSX.version||"?") : "NOT LOADED!");
+console.log("[HR] GS URL:", gsUrl ? gsUrl.substring(0, 60) + "..." : "NONE");
+if (typeof XLSX === "undefined") {
+  document.getElementById("content").innerHTML = '<div style="text-align:center;padding:60px;color:var(--rd)"><div style="font-size:48px;margin-bottom:12px">⚠️</div><div style="font-size:16px;font-weight:700;margin-bottom:8px">XLSX Library ไม่โหลด</div><div style="font-size:12px;color:var(--t3)">ลองรีเฟรชหน้า หรือเช็ค internet connection</div></div>';
+} else {
+  renderNav();
+  render();
+  // Auto-connect to Google Sheet
+  if (gsUrl) {
+    console.log("[HR] Auto-connecting to Google Sheet...");
+    gsConnect();
+  }
+}
 </script>
 </body>
 </html>
