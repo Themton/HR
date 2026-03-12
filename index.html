@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HR System — THEMT CRM</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👥</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#06080f;--bg2:#0c1120;--cd:#111a2e;--cd2:#162038;--inp:#0a0f1e;--bd:#1c2a4a;--bd2:#15203a;--t1:#f0f4ff;--t2:#8b9ec7;--t3:#556a94;--bl:#4d8dff;--blb:rgba(77,141,255,.1);--gn:#22d67a;--gnb:rgba(34,214,122,.08);--rd:#ff4d6a;--rdb:rgba(255,77,106,.08);--yw:#ffb84d;--ywb:rgba(255,184,77,.08);--pp:#a855f7;--ppb:rgba(168,85,247,.08);--or:#fb923c;--orb:rgba(251,146,60,.08);--cn:#22d3ee;--cnb:rgba(34,211,238,.08);--r:10px}
+body{font-family:'Noto Sans Thai',sans-serif;background:var(--bg);color:var(--t1);-webkit-font-smoothing:antialiased;overflow:hidden;height:100vh}
+@keyframes spin{to{transform:rotate(360deg)}}.spin{animation:spin 1s linear infinite}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@keyframes slideUp{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+
+/* Layout */
+.app{display:flex;height:100vh}
+.sidebar{width:230px;background:var(--bg2);border-right:1px solid var(--bd2);display:flex;flex-direction:column;flex-shrink:0}
+.sb-logo{padding:16px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--bd2)}
+.sb-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--bl),var(--pp));border-radius:8px;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:800;font-size:13px}
+.sb-title{font-size:15px;font-weight:700}.sb-sub{font-size:9px;color:var(--t3);letter-spacing:1px;font-weight:600}
+.sb-nav{flex:1;padding:8px;overflow-y:auto}.sb-nav::-webkit-scrollbar{width:3px}.sb-nav::-webkit-scrollbar-thumb{background:var(--bd);border-radius:2px}
+.sb-label{font-size:8px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:1.5px;padding:10px 10px 4px}
+.menu-item{display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:7px;cursor:pointer;transition:all .15s;color:var(--t2);font-size:12.5px;position:relative;margin-bottom:2px;user-select:none}
+.menu-item:hover{background:var(--cd);color:var(--t1)}
+.menu-item.active{background:var(--blb);color:var(--bl);font-weight:600}
+.menu-item.active::before{content:'';position:absolute;left:0;top:50%;transform:translateY(-50%);width:3px;height:16px;background:var(--bl);border-radius:0 3px 3px 0}
+.menu-badge{margin-left:auto;background:var(--rd);color:#fff;font-size:9px;font-weight:700;padding:1px 6px;border-radius:8px}
+.menu-ok{margin-left:auto;background:var(--gn);color:#fff;font-size:8px;font-weight:700;padding:1px 6px;border-radius:8px}
+.sb-footer{padding:8px 14px;border-top:1px solid var(--bd2);font-size:10px;color:var(--t3);line-height:1.6}
+
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden;min-width:0}
+.header{height:50px;background:var(--bg2);border-bottom:1px solid var(--bd2);display:flex;align-items:center;padding:0 22px;gap:8px;flex-shrink:0}
+.header-t{font-size:15px;font-weight:700}.header-d{font-size:10px;color:var(--t3)}
+.content{flex:1;overflow-y:auto;padding:20px}.content::-webkit-scrollbar{width:4px}.content::-webkit-scrollbar-thumb{background:var(--bd);border-radius:2px}
+
+/* Cards */
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}
+.card{background:var(--cd);border:1px solid var(--bd2);border-radius:var(--r);padding:16px;transition:all .15s}
+.card:hover{border-color:var(--bd);transform:translateY(-1px)}
+.card-label{font-size:10px;color:var(--t3);font-weight:500;margin-bottom:6px}
+.card-value{font-size:22px;font-weight:800;letter-spacing:-1px;font-family:'JetBrains Mono';line-height:1}
+
+/* Table */
+.tbl{background:var(--cd);border:1px solid var(--bd2);border-radius:var(--r);overflow:hidden;margin-bottom:18px}
+.tbl-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid var(--bd2);flex-wrap:wrap;gap:8px}
+.tbl-title{font-size:14px;font-weight:700}
+table{width:100%;border-collapse:collapse}
+thead th{background:var(--inp);padding:8px 12px;text-align:left;font-size:9px;font-weight:700;color:var(--t3);text-transform:uppercase;letter-spacing:.5px;border-bottom:1px solid var(--bd2);white-space:nowrap}
+tbody td{padding:9px 12px;font-size:11.5px;border-bottom:1px solid var(--bd2);color:var(--t2)}
+tbody tr{transition:all .1s}tbody tr:hover{background:var(--cd2)}tbody tr:last-child td{border-bottom:none}
+.tbl-foot{padding:8px 16px;border-top:1px solid var(--bd2);display:flex;justify-content:space-between;font-size:10px}
+
+/* Components */
+.emp{display:flex;align-items:center;gap:8px}
+.avatar{width:28px;height:28px;border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;color:#fff;flex-shrink:0}
+.emp-name{font-weight:600;color:var(--t1);font-size:11.5px}.emp-sub{font-size:9px;color:var(--t3);margin-top:1px}
+.tag{display:inline-flex;padding:2px 8px;border-radius:12px;font-size:10px;font-weight:600;white-space:nowrap}
+.tg{background:var(--gnb);color:var(--gn)}.tr{background:var(--rdb);color:var(--rd)}.ty{background:var(--ywb);color:var(--yw)}.tb{background:var(--blb);color:var(--bl)}.tp{background:var(--ppb);color:var(--pp)}.to{background:var(--orb);color:var(--or)}.tc{background:var(--cnb);color:var(--cn)}
+
+.btn{display:inline-flex;align-items:center;gap:4px;padding:6px 12px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;transition:all .15s;border:none;font-family:inherit}
+.btn-blue{background:var(--bl);color:#fff}.btn-blue:hover{filter:brightness(1.15)}
+.btn-sec{background:var(--inp);color:var(--t2);border:1px solid var(--bd)}.btn-sec:hover{background:var(--cd2)}
+.btn-green{background:var(--gn);color:#fff}.btn-green:hover{filter:brightness(1.1)}
+.btn-gmail{background:linear-gradient(135deg,#ea4335,#fbbc05);color:#fff}.btn-gmail:hover{filter:brightness(1.1)}
+.btn-sm{padding:4px 8px;font-size:10px}.btn:disabled{opacity:.4;cursor:not-allowed}
+.icon-btn{width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;border-radius:5px;cursor:pointer;color:var(--t3);background:none;border:none;font-size:14px}.icon-btn:hover{background:var(--inp);color:var(--t1)}
+
+.search-box{display:flex;align-items:center;gap:5px;background:var(--inp);border:1px solid var(--bd2);border-radius:6px;padding:5px 10px}
+.search-box input{background:none;border:none;color:var(--t1);font-size:11px;outline:none;width:130px;font-family:inherit}.search-box input::placeholder{color:var(--t3)}
+
+/* Upload */
+.upload-zone{border:2px dashed var(--bd);border-radius:14px;padding:40px 20px;text-align:center;cursor:pointer;transition:all .2s;background:var(--cd)}
+.upload-zone:hover,.upload-zone.dragover{border-color:var(--bl);background:var(--blb)}
+.upload-done{border:2px solid var(--gn);background:var(--gnb);padding:14px 18px;border-radius:14px;display:flex;align-items:center;justify-content:space-between}
+
+/* Modal */
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.6);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:100;animation:fadeIn .15s}
+.modal{background:var(--cd);border:1px solid var(--bd);border-radius:14px;width:95%;max-width:540px;max-height:85vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:slideUp .2s}
+.modal-hd{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--bd2)}
+.modal-title{font-size:15px;font-weight:700}
+.modal-close{cursor:pointer;color:var(--t3);background:none;border:none;font-size:20px;line-height:1}.modal-close:hover{color:var(--t1)}
+.modal-body{padding:20px}
+.modal-foot{display:flex;justify-content:flex-end;gap:8px;padding:14px 20px;border-top:1px solid var(--bd2)}
+
+/* Slip */
+.slip-box{background:var(--inp);border:1px solid var(--bd);border-radius:7px;padding:14px;margin-bottom:12px}
+.slip-row{display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--bd2);font-size:11px}.slip-row:last-child{border-bottom:none}
+
+/* Connection */
+.conn-bar{display:flex;align-items:center;gap:6px;padding:8px 12px;background:var(--cd);border:1px solid var(--bd2);border-radius:7px;font-size:10px;margin-bottom:14px}
+.conn-dot{width:8px;height:8px;border-radius:50%}
+.conn-on{background:var(--gn);box-shadow:0 0 6px var(--gn)}.conn-off{background:var(--rd);box-shadow:0 0 6px var(--rd)}
+
+/* Toast */
+.toast{position:fixed;top:20px;right:20px;padding:12px 18px;border-radius:8px;font-size:12px;font-weight:600;z-index:999;animation:slideUp .3s;box-shadow:0 8px 30px rgba(0,0,0,.3);display:none}
+.toast.show{display:block}.toast-ok{background:var(--gn);color:#fff}.toast-err{background:var(--rd);color:#fff}.toast-info{background:var(--bl);color:#fff}
+
+/* Form */
+.field{margin-bottom:12px}.field label{display:block;font-size:10px;font-weight:500;color:var(--t2);margin-bottom:4px}
+.field input{width:100%;padding:8px 12px;background:var(--inp);border:1px solid var(--bd);border-radius:6px;color:var(--t1);font-size:12px;font-family:inherit;outline:none}.field input:focus{border-color:var(--bl)}
+
+/* Rank */
+.rank{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--bd2)}.rank:hover{background:var(--cd2)}.rank:last-child{border-bottom:none}
+.rank-num{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;font-family:'JetBrains Mono';flex-shrink:0}
+
+/* Progress */
+.pbar{background:var(--inp);border-radius:6px;height:5px;overflow:hidden;width:50px;display:inline-block;vertical-align:middle}
+.pfill{height:100%;border-radius:6px}
+
+.mono{font-family:'JetBrains Mono',monospace}.fw7{font-weight:700}
+.hidden{display:none}
+
+/* Employee Profile */
+.emp-card{background:var(--cd);border:1px solid var(--bd2);border-radius:12px;padding:20px;transition:all .15s;cursor:pointer}
+.emp-card:hover{border-color:var(--bl);transform:translateY(-2px);box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.emp-profile-hd{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+.emp-avatar-lg{width:56px;height:56px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:18px;font-weight:800;color:#fff;flex-shrink:0}
+.emp-info-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.emp-info-item{padding:8px 10px;background:var(--inp);border-radius:6px;font-size:11px}
+.emp-info-item label{display:block;font-size:9px;color:var(--t3);font-weight:600;margin-bottom:2px;text-transform:uppercase;letter-spacing:.5px}
+.emp-info-item span{color:var(--t1);font-weight:500}
+.emp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-bottom:18px}
+.emp-stat{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.emp-stat-item{display:flex;align-items:center;gap:6px;padding:6px 14px;background:var(--cd);border:1px solid var(--bd2);border-radius:20px;font-size:11px}
+
+@media(max-width:1024px){.cards{grid-template-columns:repeat(2,1fr)}.emp-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}}
+@media(max-width:768px){.sidebar{display:none}.cards{grid-template-columns:1fr}.content{padding:14px}.emp-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="toast" class="toast"></div>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <div class="sb-icon">HR</div>
+      <div><div class="sb-title">HR System</div><div class="sb-sub">THEMT CRM</div></div>
+    </div>
+    <nav class="sb-nav" id="nav"></nav>
+    <div class="sb-footer" id="sb-footer">📂 Import ไฟล์ที่แดชบอร์ด</div>
+  </aside>
+
+  <!-- MAIN -->
+  <div class="main">
+    <header class="header">
+      <div class="header-t" id="page-title">📊 แดชบอร์ด</div>
+      <div class="header-d">บริษัท เดอะ เอ็มที จำกัด</div>
+    </header>
+    <div class="content" id="content"></div>
+  </div>
+</div>
+
+<!-- MODAL -->
+<div id="modal-bg" class="modal-bg hidden" onclick="closeModal()">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-hd"><div class="modal-title" id="modal-title"></div><button class="modal-close" onclick="closeModal()">✕</button></div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// THEMT HR SYSTEM — Vanilla JS + Google Sheets Backend
+// ============================================================
+
+// ===== STATE =====
+let currentPage = "dashboard";
+let payData = [], payFile = "", attData = [], attFile = "";
+let empData = [];
+let searchQ = "";
+let gsUrl = localStorage.getItem("gs_url") || "";
+let gsConnected = false;
+let editEmpIdx = -1; // -1=new, >=0=edit
+
+const GRADS = ["linear-gradient(135deg,#3b82f6,#1d4ed8)","linear-gradient(135deg,#8b5cf6,#6d28d9)","linear-gradient(135deg,#10b981,#059669)","linear-gradient(135deg,#f59e0b,#d97706)","linear-gradient(135deg,#ef4444,#dc2626)","linear-gradient(135deg,#ec4899,#db2777)","linear-gradient(135deg,#06b6d4,#0891b2)","linear-gradient(135deg,#f97316,#ea580c)"];
+const fmt = n => Number(n||0).toLocaleString('th-TH',{minimumFractionDigits:n%1?2:0,maximumFractionDigits:2});
+
+// ===== MENUS =====
+const MENUS = [
+  {k:"dashboard",ic:"📊",l:"แดชบอร์ด",group:"main"},
+  {k:"employees",ic:"👥",l:"ข้อมูลพนักงาน",group:"main"},
+  {k:"payroll",ic:"💰",l:"เงินเดือน",group:"main"},
+  {k:"email",ic:"📧",l:"ส่งสลิปอีเมล",group:"main"},
+  {k:"deduction",ic:"⚠️",l:"หักขาด/ลา/สาย",group:"main"},
+  {k:"attendance",ic:"⏰",l:"ลงเวลา",group:"main"},
+  {k:"leave",ic:"📅",l:"การลา",group:"main"},
+  {k:"settings",ic:"⚙️",l:"ตั้งค่า Google Sheet",group:"system"},
+];
+
+// ===== TOAST =====
+function toast(msg, type="ok") {
+  const el = document.getElementById("toast");
+  el.className = "toast show toast-" + type;
+  el.textContent = msg;
+  setTimeout(() => el.classList.remove("show"), 3000);
+}
+
+// ===== GOOGLE SHEETS API =====
+async function gsCall(action, sheet, data) {
+  if (!gsUrl) throw new Error("ยังไม่ได้เชื่อมต่อ");
+  let url = gsUrl + "?action=" + action + "&sheet=" + encodeURIComponent(sheet||"");
+  if (data) url += "&data=" + encodeURIComponent(JSON.stringify(data));
+  try {
+    const r = await fetch(url, {redirect:"follow"});
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const text = await r.text();
+    try { return JSON.parse(text); } catch(pe) { throw new Error("Invalid response: " + text.substring(0,100)); }
+  } catch(fe) { throw new Error(fe.message); }
+}
+
+async function gsConnect() {
+  try {
+    const r = await gsCall("info","");
+    if (r.status === "ok") { gsConnected = true; localStorage.setItem("gs_url", gsUrl); toast("เชื่อมต่อ " + r.name + " สำเร็จ ✓"); renderNav(); render(); }
+    else toast(r.message, "err");
+  } catch(e) { toast("เชื่อมต่อไม่ได้: " + e.message, "err"); }
+}
+
+async function gsLoad(sheet) {
+  try {
+    const r = await gsCall("read", sheet);
+    if (r.status === "ok" && r.data && r.data.length > 0) {
+      if (sheet === "Payroll") {
+        payData = r.data.map(d => ({
+          name:d["ชื่อ-นามสกุล"]||"",nick:d["ชื่อเล่น"]||"",bank:d["ธนาคาร"]||"",acct:d["เลขบัญชี"]||"",pos:d["ตำแหน่ง"]||"",
+          sal:Number(d["เงินเดือน"])||0,dil:Number(d["เบี้ยขยัน"])||0,totIn:Number(d["รวมรายรับ"])||0,
+          dLeave:Number(d["หักลา"])||0,dTax:Number(d["ภาษี"])||0,dSS:Number(d["ประกันสังคม"])||0,dAdv:Number(d["เบิกล่วงหน้า"])||0,
+          totDed:Number(d["รวมรายจ่าย"])||0,net:Number(d["สุทธิ"])||0,comm:Number(d["คอมมิชชั่น"])||0,
+          email:(d["ชื่อ-นามสกุล"]||"").replace(/\s+/g,".").substring(0,20).toLowerCase()+"@themt.com"
+        }));
+        payFile = "Google Sheet"; toast("โหลดเงินเดือน " + r.count + " คน ✓");
+      } else if (sheet === "Employees") {
+        empData = r.data.map(d => ({
+          id:d["รหัส"]||"",name:d["ชื่อ-นามสกุล"]||"",nick:d["ชื่อเล่น"]||"",phone:d["โทรศัพท์"]||"",email:d["อีเมล"]||"",
+          idCard:d["เลขบัตรประชาชน"]||"",pos:d["ตำแหน่ง"]||"",dept:d["แผนก"]||"",type:d["ประเภท"]||"ประจำ",
+          startDate:d["วันที่เริ่มงาน"]||"",sal:Number(d["เงินเดือน"])||0,bank:d["ธนาคาร"]||"",acct:d["เลขบัญชี"]||"",
+          address:d["ที่อยู่"]||"",emergency:d["ผู้ติดต่อฉุกเฉิน"]||"",emergencyPhone:d["เบอร์ฉุกเฉิน"]||"",
+          status:d["สถานะ"]||"ปกติ",note:d["หมายเหตุ"]||""
+        }));
+        toast("โหลดข้อมูลพนักงาน " + r.count + " คน ✓");
+      } else {
+        attData = r.data.map(d => ({
+          id:d["รหัส"]||"",name:d["ชื่อ"]||"",tp:d["ประเภท"]||"รายวัน",rate:Number(d["อัตรา/วัน"])||352,
+          half:(Number(d["อัตรา/วัน"])||352)/2,work:Number(d["ทำงาน"])||0,late:Number(d["สาย"])||0,leave:Number(d["ลา"])||0,
+          lateMin:Number(d["นาทีสาย"])||0,ded:Number(d["หักเงิน"])||0,halfCt:Number(d["หักครึ่งวัน"])||0,
+          daily:(() => { try { return JSON.parse(d["รายละเอียด"]||"[]"); } catch(x) { return []; } })()
+        }));
+        attFile = "Google Sheet"; toast("โหลดลงเวลา " + r.count + " คน ✓");
+      }
+      renderNav(); render();
+    } else toast("ไม่มีข้อมูลใน " + sheet, "info");
+  } catch(e) { toast("โหลดไม่ได้: " + e.message, "err"); }
+}
+
+async function gsSave(sheet) {
+  try {
+    if (sheet === "Payroll" && payData.length) {
+      const h = ["ชื่อ-นามสกุล","ชื่อเล่น","ธนาคาร","เลขบัญชี","ตำแหน่ง","เงินเดือน","เบี้ยขยัน","รวมรายรับ","หักลา","ภาษี","ประกันสังคม","เบิกล่วงหน้า","รวมรายจ่าย","สุทธิ","คอมมิชชั่น"];
+      const rows = payData.map(e=>({"ชื่อ-นามสกุล":e.name,"ชื่อเล่น":e.nick,"ธนาคาร":e.bank,"เลขบัญชี":e.acct,"ตำแหน่ง":e.pos,"เงินเดือน":e.sal,"เบี้ยขยัน":e.dil,"รวมรายรับ":e.totIn,"หักลา":e.dLeave,"ภาษี":e.dTax,"ประกันสังคม":e.dSS,"เบิกล่วงหน้า":e.dAdv,"รวมรายจ่าย":e.totDed,"สุทธิ":e.net,"คอมมิชชั่น":e.comm}));
+      await gsCall("write","Payroll",{headers:h,rows}); toast("💾 บันทึกเงินเดือน " + rows.length + " คน ✓");
+    }
+    if (sheet === "Attendance" && attData.length) {
+      const h = ["รหัส","ชื่อ","ประเภท","อัตรา/วัน","ทำงาน","สาย","ลา","นาทีสาย","หักเงิน","หักครึ่งวัน","รายละเอียด","เดือน"];
+      const rows = attData.map(a=>({"รหัส":a.id,"ชื่อ":a.name,"ประเภท":a.tp,"อัตรา/วัน":a.rate,"ทำงาน":a.work,"สาย":a.late,"ลา":a.leave,"นาทีสาย":a.lateMin,"หักเงิน":a.ded,"หักครึ่งวัน":a.halfCt,"รายละเอียด":JSON.stringify(a.daily),"เดือน":attFile}));
+      await gsCall("write","Attendance",{headers:h,rows}); toast("💾 บันทึกลงเวลา " + rows.length + " คน ✓");
+    }
+  } catch(e) { toast("บันทึกไม่ได้: " + e.message, "err"); }
+}
+
+async function gsSaveEmployees() {
+  try {
+    if (!empData.length) return toast("ไม่มีข้อมูลพนักงาน", "info");
+    const h = ["รหัส","ชื่อ-นามสกุล","ชื่อเล่น","โทรศัพท์","อีเมล","เลขบัตรประชาชน","ตำแหน่ง","แผนก","ประเภท","วันที่เริ่มงาน","เงินเดือน","ธนาคาร","เลขบัญชี","ที่อยู่","ผู้ติดต่อฉุกเฉิน","เบอร์ฉุกเฉิน","สถานะ","หมายเหตุ"];
+    const rows = empData.map(e=>({"รหัส":e.id,"ชื่อ-นามสกุล":e.name,"ชื่อเล่น":e.nick,"โทรศัพท์":e.phone,"อีเมล":e.email,"เลขบัตรประชาชน":e.idCard,"ตำแหน่ง":e.pos,"แผนก":e.dept,"ประเภท":e.type,"วันที่เริ่มงาน":e.startDate,"เงินเดือน":e.sal,"ธนาคาร":e.bank,"เลขบัญชี":e.acct,"ที่อยู่":e.address,"ผู้ติดต่อฉุกเฉิน":e.emergency,"เบอร์ฉุกเฉิน":e.emergencyPhone,"สถานะ":e.status,"หมายเหตุ":e.note}));
+    await gsCall("write","Employees",{headers:h,rows}); toast("💾 บันทึกพนักงาน " + rows.length + " คน ✓");
+  } catch(e) { toast("บันทึกไม่ได้: " + e.message, "err"); }
+}
+
+// ===== PARSE EXCEL =====
+function parsePayroll(wb) {
+  const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{header:1}),data=[];
+  for(let i=1;i<rows.length;i++){const r=rows[i];if(!r||!r[0]||String(r[0]).includes("รวม"))continue;const name=String(r[0]||"").trim();if(!name||name==="ชื่อ - นามสกุล")continue;const sal=Number(r[5])||0,net=Number(r[13])||0;if(!sal&&!net)continue;
+  data.push({name,nick:String(r[1]||"").trim(),bank:String(r[2]||"").trim(),acct:String(r[3]||"").trim(),pos:String(r[4]||"").trim(),sal,dil:Number(r[6])||0,totIn:Number(r[7])||sal+(Number(r[6])||0),dLeave:Number(r[8])||0,dTax:Number(r[9])||0,dSS:Number(r[10])||0,dAdv:Number(r[11])||0,totDed:Number(r[12])||0,net,comm:Number(r[14])||0,email:name.replace(/\s+/g,".").replace(/-/g,"").substring(0,20).toLowerCase()+"@themt.com"});}return data;
+}
+
+function parseAttendance(wb) {
+  const ws=wb.Sheets[wb.SheetNames[0]],rows=XLSX.utils.sheet_to_json(ws,{header:1}),data=[];
+  for(let i=0;i<rows.length;i++){const r=rows[i];if(!r||!r[0])continue;const id=String(r[0]).trim();if(!/^T\d+$/.test(id))continue;const name=String(r[1]||"").trim();
+  let tp="รายวัน",rate=352;if(payData.length){const nm=name.split(/\s+/);const m=payData.find(p=>nm.some(n=>n.length>1&&(p.name.includes(n)||p.nick===n)));if(m){if(m.pos.includes("รายวัน")||m.pos.includes("แพ็ค")){tp="รายวัน";rate=352}else{tp="ประจำ/เดือน";rate=400}}}
+  let work=0,late=0,leave=0,lateMin=0,ded=0,halfCt=0;const daily=[];
+  for(let c=2;c<Math.min(r.length,35);c++){const v=r[c];if(v==null||v==="")continue;const s=String(v).trim();if(["ลา","ล","L","l","p","P"].includes(s)){leave++;continue}
+  let min=null;if(typeof v==="number"&&v<1&&v>0)min=Math.round(v*24*60);else{const m=String(v).match(/(\d{1,2}):(\d{2})/);if(m)min=parseInt(m[1])*60+parseInt(m[2])}
+  if(min===null)continue;work++;const ci=String(Math.floor(min/60)).padStart(2,"0")+":"+String(min%60).padStart(2,"0");
+  if(min<=540){}else if(min<=570){const lm=min-540,dd=lm*50;late++;lateMin+=lm;ded+=dd;daily.push({d:"วันที่"+c,ci,s:"late",m:lm,dd,tp:"min"})}
+  else{const lm=min-540,dd=rate/2;late++;lateMin+=lm;ded+=dd;halfCt++;daily.push({d:"วันที่"+c,ci,s:"late",m:lm,dd,tp:"half"})}}
+  data.push({id,name,tp,rate,half:rate/2,work,late,leave,lateMin,ded,halfCt,daily});}return data;
+}
+
+// ===== FILE UPLOAD =====
+function handleUpload(type, file) {
+  const rd = new FileReader();
+  rd.onload = ev => {
+    const wb = XLSX.read(new Uint8Array(ev.target.result), {type:"array"});
+    if (type === "pay") { payData = parsePayroll(wb); payFile = file.name; toast("โหลดเงินเดือน " + payData.length + " คน ✓"); if(gsConnected) gsSave("Payroll"); }
+    else { attData = parseAttendance(wb); attFile = file.name; toast("โหลดลงเวลา " + attData.length + " คน ✓"); if(gsConnected) gsSave("Attendance"); }
+    renderNav(); render();
+  };
+  rd.readAsArrayBuffer(file);
+}
+
+function makeUploadZone(id, label, desc, color, type) {
+  return `<div class="upload-zone" id="uz-${id}" ondragover="event.preventDefault();this.classList.add('dragover')" ondragleave="this.classList.remove('dragover')" ondrop="event.preventDefault();this.classList.remove('dragover');handleUpload('${type}',event.dataTransfer.files[0])" onclick="document.getElementById('fi-${id}').click()">
+    <input type="file" id="fi-${id}" accept=".xlsx,.xls" style="display:none" onchange="handleUpload('${type}',this.files[0])">
+    <div style="font-size:36px;margin-bottom:8px;color:var(--${color})">📄</div>
+    <div style="font-size:14px;font-weight:700;margin-bottom:4px">${label}</div>
+    <div style="font-size:11px;color:var(--t3)">${desc}</div>
+    <div style="font-size:10px;color:var(--t3);margin-top:8px">ลากไฟล์ .xlsx มาวาง หรือ คลิกเลือก</div></div>`;
+}
+
+function makeUploadDone(label, fileName, clearFn) {
+  return `<div class="upload-done"><div style="display:flex;align-items:center;gap:10px"><div style="width:32px;height:32px;background:var(--gnb);border-radius:7px;display:flex;align-items:center;justify-content:center;color:var(--gn);font-size:18px">✓</div><div><div class="emp-name" style="font-size:13px">${label}</div><div class="emp-sub">${fileName}</div></div></div><button class="btn btn-sec btn-sm" onclick="${clearFn}">เปลี่ยนไฟล์</button></div>`;
+}
+
+// ===== MODAL =====
+function openModal(title, bodyHtml) {
+  document.getElementById("modal-title").textContent = title;
+  document.getElementById("modal-body").innerHTML = bodyHtml;
+  document.getElementById("modal-bg").classList.remove("hidden");
+}
+function closeModal() { document.getElementById("modal-bg").classList.add("hidden"); }
+
+function showSlip(idx) {
+  const e = payData[idx]; if(!e) return;
+  let html = '';
+  if(e.bank) html += `<div style="display:flex;gap:6px;margin-bottom:12px"><div style="flex:1;padding:8px;background:var(--inp);border-radius:5px;font-size:11px"><span style="color:var(--t3)">ธนาคาร:</span> <b>${e.bank}</b></div><div style="flex:1;padding:8px;background:var(--inp);border-radius:5px;font-size:11px"><span style="color:var(--t3)">เลขที่:</span> <span class="mono fw7">${e.acct}</span></div></div>`;
+  html += `<div class="slip-box"><div class="slip-row"><span style="color:var(--t3)">เงินเดือน</span><span class="mono fw7">฿${fmt(e.sal)}</span></div>`;
+  if(e.dil) html += `<div class="slip-row"><span style="color:var(--t3)">เบี้ยขยัน</span><span class="mono fw7" style="color:var(--gn)">+฿${fmt(e.dil)}</span></div>`;
+  html += `<div class="slip-row" style="font-weight:700"><span>รวมรายรับ</span><span class="mono" style="color:var(--gn)">฿${fmt(e.totIn)}</span></div></div>`;
+  html += `<div class="slip-box">`;
+  if(e.dSS) html += `<div class="slip-row"><span style="color:var(--t3)">ประกันสังคม</span><span class="mono" style="color:var(--rd)">-฿${fmt(e.dSS)}</span></div>`;
+  if(e.dTax) html += `<div class="slip-row"><span style="color:var(--t3)">ภาษี</span><span class="mono" style="color:var(--rd)">-฿${fmt(e.dTax)}</span></div>`;
+  if(e.dAdv) html += `<div class="slip-row"><span style="color:var(--t3)">เบิกล่วงหน้า</span><span class="mono" style="color:var(--or)">-฿${fmt(e.dAdv)}</span></div>`;
+  html += `<div class="slip-row" style="font-weight:700"><span>รวมหัก</span><span class="mono" style="color:var(--rd)">-฿${fmt(e.totDed)}</span></div></div>`;
+  if(e.comm) html += `<div class="slip-box"><div class="slip-row"><span style="color:var(--pp);font-weight:700">🎯 คอมมิชชั่น</span><span class="mono fw7" style="color:var(--pp)">+฿${fmt(e.comm)}</span></div></div>`;
+  html += `<div style="background:var(--blb);border:1px solid rgba(77,141,255,.2);border-radius:7px;padding:12px 16px;display:flex;justify-content:space-between;align-items:center"><span style="font-weight:700">💵 สุทธิ</span><span class="mono" style="font-size:22px;font-weight:800;color:var(--bl)">฿${fmt(e.net+(e.comm||0))}</span></div>`;
+  openModal("สลิปเงินเดือน — " + e.name + (e.nick?" ("+e.nick+")":""), html);
+}
+
+function showAttDetail(idx) {
+  const a = attData[idx]; if(!a) return;
+  let html = `<div style="display:flex;gap:6px;margin-bottom:14px">`;
+  [{v:a.work,l:"ทำงาน",c:"bl"},{v:a.late,l:"สาย",c:"rd"},{v:a.halfCt,l:"½วัน",c:"pp"},{v:"฿"+fmt(a.ded),l:"หัก",c:"rd"}].forEach(d => {
+    html += `<div style="flex:1;padding:8px;background:var(--${d.c}b);border-radius:7px;text-align:center"><div class="mono fw7" style="color:var(--${d.c});font-size:14px">${d.v}</div><div style="font-size:9px;color:var(--${d.c})">${d.l}</div></div>`;
+  });
+  html += `</div><div style="font-size:12px;font-weight:700;margin-bottom:8px">รายละเอียด</div>`;
+  a.daily.filter(d=>d.s==="late").forEach(d => {
+    const isHalf = d.tp === "half";
+    html += `<div style="display:flex;align-items:center;justify-content:space-between;padding:8px 10px;background:${isHalf?"var(--ppb)":"var(--inp)"};border:1px solid ${isHalf?"rgba(168,85,247,.2)":"var(--bd2)"};border-radius:6px;margin-bottom:4px">
+      <div><div class="mono fw7" style="font-size:12px">${d.d}</div><div style="font-size:10px;color:var(--t3)">เข้า ${d.ci}</div></div>
+      <div style="text-align:right"><span class="tag ${isHalf?"tp":"to"}" style="font-size:9px">${isHalf?"½วัน ("+a.rate+"/2)":"สาย "+d.m+" นาที x฿50"}</span><div class="mono fw7" style="color:var(--rd);font-size:13px;margin-top:2px">-฿${fmt(d.dd)}</div></div></div>`;
+  });
+  openModal(a.name + " — " + a.id + " · " + a.tp + " · ฿" + a.rate + "/วัน", html);
+}
+
+// ===== CLEAR DATA =====
+function clearPay() { payData = []; payFile = ""; renderNav(); render(); }
+function clearAtt() { attData = []; attFile = ""; renderNav(); render(); }
+
+// ===== RENDER NAV =====
+function renderNav() {
+  let html = '<div class="sb-label">เมนูหลัก</div>';
+  MENUS.filter(m=>m.group==="main").forEach(m => {
+    const active = currentPage === m.k ? " active" : "";
+    let extra = "";
+    if (m.k === "deduction" && attData.filter(a=>a.late>0).length) extra = `<span class="menu-badge">${attData.filter(a=>a.late>0).length}</span>`;
+    if (m.k === "leave") { const p = 2; if(p) extra = `<span class="menu-badge">${p}</span>`; }
+    if (m.k === "payroll" && payData.length) extra = `<span class="menu-ok">✓</span>`;
+    if (m.k === "deduction" && attData.length) extra += `<span class="menu-ok">✓</span>`;
+    if (m.k === "employees" && empData.length) extra = `<span class="menu-ok">${empData.length}</span>`;
+    html += `<div class="menu-item${active}" onclick="navigate('${m.k}')"><span>${m.ic}</span><span>${m.l}</span>${extra}</div>`;
+  });
+  html += '<div class="sb-label">ระบบ</div>';
+  MENUS.filter(m=>m.group==="system").forEach(m => {
+    const active = currentPage === m.k ? " active" : "";
+    let extra = gsConnected && m.k === "settings" ? `<span class="menu-ok">✓</span>` : "";
+    html += `<div class="menu-item${active}" onclick="navigate('${m.k}')"><span>${m.ic}</span><span>${m.l}</span>${extra}</div>`;
+  });
+  document.getElementById("nav").innerHTML = html;
+
+  // Footer
+  if (payData.length || empData.length) {
+    let foot = "";
+    if (empData.length) foot += `👥 พนักงาน ${empData.length} คน<br>`;
+    if (payData.length) foot += `📊 ${payFile} · ${payData.length} คน<br>💰 สุทธิ: ฿${fmt(payData.reduce((s,e)=>s+e.net,0))}`;
+    document.getElementById("sb-footer").innerHTML = foot || "📂 Import ไฟล์ที่แดชบอร์ด";
+  } else {
+    document.getElementById("sb-footer").textContent = gsConnected ? "🔗 Google Sheet เชื่อมต่อแล้ว" : "📂 Import ไฟล์ที่แดชบอร์ด";
+  }
+}
+
+function navigate(pg) { currentPage = pg; searchQ = ""; renderNav(); render(); const m = MENUS.find(x=>x.k===pg); if(m) document.getElementById("page-title").textContent = m.ic + " " + m.l; }
+
+// ===== MAIN RENDER =====
+function render() {
+  const el = document.getElementById("content");
+  switch(currentPage) {
+    case "dashboard": el.innerHTML = renderDashboard(); break;
+    case "employees": el.innerHTML = renderEmployees(); break;
+    case "payroll": el.innerHTML = renderPayroll(); break;
+    case "email": el.innerHTML = renderEmail(); break;
+    case "deduction": el.innerHTML = renderDeduction(); break;
+    case "attendance": el.innerHTML = renderAttendance(); break;
+    case "leave": el.innerHTML = renderLeave(); break;
+    case "settings": el.innerHTML = renderSettings(); break;
+    default: el.innerHTML = renderDashboard();
+  }
+}
+
+function renderDashboard() {
+  const totalNet = payData.reduce((s,e)=>s+e.net,0);
+  const totalDed = attData.reduce((s,a)=>s+a.ded,0);
+  let html = `<div class="cards">`;
+  [{l:"พนักงาน",v:empData.length||payData.length||"-",c:"bl"},{l:"สุทธิรวม",v:payData.length?"฿"+fmt(totalNet):"-",c:"gn"},{l:"หักสายรวม",v:attData.length?"-฿"+fmt(totalDed):"-",c:"rd"},{l:"รออนุมัติลา",v:2,c:"yw"}].forEach(d => {
+    html += `<div class="card"><div class="card-label">${d.l}</div><div class="card-value" style="color:var(--${d.c});margin-top:4px">${d.v}</div></div>`;
+  });
+  html += `</div>`;
+
+  // Connection bar
+  html += `<div class="conn-bar"><div class="conn-dot ${gsConnected?"conn-on":"conn-off"}"></div>${gsConnected?"เชื่อมต่อ Google Sheet แล้ว":"ยังไม่ได้เชื่อมต่อ — ตั้งค่าที่ ⚙️"}`;
+  if (!gsConnected) html += `<button class="btn btn-blue btn-sm" style="margin-left:auto" onclick="navigate('settings')">ตั้งค่า</button>`;
+  else html += `<div style="margin-left:auto;display:flex;gap:4px"><button class="btn btn-blue btn-sm" onclick="gsLoad('Employees')">โหลดพนักงาน</button><button class="btn btn-blue btn-sm" onclick="gsLoad('Payroll')">โหลดเงินเดือน</button><button class="btn btn-sec btn-sm" onclick="gsLoad('Attendance')">โหลดลงเวลา</button></div>`;
+  html += `</div>`;
+
+  // Upload zones
+  html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:18px">`;
+  html += payData.length ? makeUploadDone("📊 สลิปเงินเดือน", payFile + " — " + payData.length + " คน", "clearPay()") : makeUploadZone("pay1","📊 Import สลิปเงินเดือน",".xlsx ไฟล์ตรวจสอบเงินเดือน","bl","pay");
+  html += attData.length ? makeUploadDone("⏰ ข้อมูลลงเวลา", attFile + " — " + attData.length + " คน", "clearAtt()") : makeUploadZone("att1","⏰ Import ลงเวลา",".xlsx ไฟล์ Finger Scan","pp","att");
+  html += `</div>`;
+
+  // Rules + Top5
+  html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">`;
+  html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">กฎหักเงินสาย</span></div><div style="padding:14px;display:flex;flex-direction:column;gap:6px">`;
+  [{l:"⏰ เข้างาน",v:"09:00"},{l:"💰 09:01-09:30 /นาที",v:"฿50"},{l:"🚫 เกิน 09:30",v:"หักครึ่งวัน"},{l:"📋 รายวัน 352/วัน → ½",v:"฿176"},{l:"📋 ประจำ 400/วัน → ½",v:"฿200"}].forEach((r,i)=> {
+    html += `<div style="display:flex;justify-content:space-between;padding:6px 10px;background:${i>=3?"var(--ywb)":"var(--inp)"};border-radius:6px;font-size:11px"><span style="color:var(--t2)">${r.l}</span><span class="mono fw7">${r.v}</span></div>`;
+  });
+  html += `</div></div>`;
+
+  html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">🏆 Top 5 หักสาย</span></div>`;
+  if (!attData.length) html += `<div style="padding:30px;text-align:center;color:var(--t3);font-size:11px">Import ไฟล์ลงเวลาก่อน</div>`;
+  else [...attData].sort((a,b)=>b.ded-a.ded).filter(a=>a.ded>0).slice(0,5).forEach((a,i) => {
+    html += `<div class="rank"><div class="rank-num" style="background:${i<3?"var(--rdb)":"var(--inp)"};color:${i<3?"var(--rd)":"var(--t3)"}">${i+1}</div><div style="flex:1"><div class="emp-name">${a.name}</div><div class="emp-sub">สาย ${a.late}${a.halfCt>0?" · ½วัน "+a.halfCt:""} · ${a.tp} ${a.rate}฿/วัน</div></div><span class="mono fw7" style="color:var(--rd);font-size:12px">-฿${fmt(a.ded)}</span></div>`;
+  });
+  html += `</div></div>`;
+  return html;
+}
+
+function renderPayroll() {
+  if (!payData.length) return `<div style="max-width:500px;margin:40px auto">${makeUploadZone("pay2","📊 Import ไฟล์เงินเดือน (.xlsx)","อัปโหลดไฟล์ตรวจสอบเงินเดือนรายเดือน","bl","pay")}${gsConnected?`<div style="margin-top:12px;text-align:center"><button class="btn btn-blue" onclick="gsLoad('Payroll')">หรือ โหลดจาก Google Sheet</button></div>`:""}</div>`;
+  const data = payData.filter(e=>e.name.includes(searchQ)||e.nick.includes(searchQ)||e.pos.includes(searchQ));
+  let html = `<div class="cards">`;
+  [{l:"เงินเดือนรวม",v:"฿"+fmt(payData.reduce((s,e)=>s+e.sal,0)),c:"bl"},{l:"รายหัก",v:"-฿"+fmt(payData.reduce((s,e)=>s+e.totDed,0)),c:"rd"},{l:"สุทธิ",v:"฿"+fmt(payData.reduce((s,e)=>s+e.net,0)),c:"gn"},{l:"คอม",v:"฿"+fmt(payData.reduce((s,e)=>s+(e.comm||0),0)),c:"pp"}].forEach(d => {
+    html += `<div class="card"><div class="card-label">${d.l}</div><div class="card-value" style="color:var(--${d.c});margin-top:4px">${d.v}</div></div>`;
+  }); html += `</div>`;
+  if(gsConnected) html += `<div style="display:flex;gap:6px;margin-bottom:12px"><button class="btn btn-green btn-sm" onclick="gsSave('Payroll')">💾 บันทึกลง Google Sheet</button></div>`;
+  html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">สลิป — ${payFile} (${data.length} คน)</span><div style="display:flex;gap:6px"><div class="search-box"><input placeholder="ค้นหา..." value="${searchQ}" oninput="searchQ=this.value;render()"></div><button class="btn btn-sec btn-sm" onclick="clearPay()">เปลี่ยนไฟล์</button></div></div>`;
+  html += `<div style="overflow-x:auto"><table><thead><tr><th>พนักงาน</th><th>ตำแหน่ง</th><th>เงินเดือน</th><th>เบี้ยขยัน</th><th>ปกส.</th><th>ภาษี</th><th>เบิก</th><th>สุทธิ</th><th>คอม</th><th></th></tr></thead><tbody>`;
+  data.forEach((e,i) => {
+    const pi = payData.indexOf(e);
+    const posClass = e.pos.includes("กรรมการ")?"tp":e.pos.includes("ประจำ")?"tb":e.pos.includes("แอดมิน")?"tg":e.pos.includes("รายเดือน")?"tc":"to";
+    html += `<tr><td><div class="emp"><div class="avatar" style="background:${GRADS[i%8]}">${e.name.substring(0,2)}</div><div><div class="emp-name">${e.name}</div>${e.nick?`<div class="emp-sub">${e.nick}</div>`:""}</div></div></td>
+    <td><span class="tag ${posClass}">${e.pos}</span></td>
+    <td class="mono">${fmt(e.sal)}</td><td>${e.dil?`<span class="mono" style="color:var(--gn)">+${fmt(e.dil)}</span>`:"-"}</td>
+    <td>${e.dSS?`<span class="mono" style="color:var(--rd)">-${fmt(e.dSS)}</span>`:"-"}</td>
+    <td>${e.dTax?`<span class="mono" style="color:var(--rd)">-${fmt(e.dTax)}</span>`:"-"}</td>
+    <td>${e.dAdv?`<span class="mono" style="color:var(--or)">-${fmt(e.dAdv)}</span>`:"-"}</td>
+    <td class="mono fw7" style="color:var(--t1)">${fmt(e.net)}</td>
+    <td>${e.comm?`<span class="mono fw7" style="color:var(--pp)">${fmt(e.comm)}</span>`:"-"}</td>
+    <td><button class="icon-btn" onclick="showSlip(${pi})">👁</button></td></tr>`;
+  });
+  html += `</tbody></table></div></div>`;
+  return html;
+}
+
+function renderEmail() {
+  if (!payData.length) return `<div style="max-width:500px;margin:40px auto">${makeUploadZone("pay3","📧 Import ไฟล์เงินเดือนก่อนส่ง","ต้อง Import ก่อนถึงจะส่งสลิปได้","or","pay")}</div>`;
+  let html = `<div class="tbl"><div class="tbl-head"><span class="tbl-title">📧 ส่งสลิปอีเมล (${payData.length} คน)</span></div>
+  <div style="padding:16px;color:var(--t2);font-size:12px;line-height:1.8">
+  <p>🔧 <b>ฟีเจอร์ส่งอีเมลใช้งานผ่าน Gmail API</b></p>
+  <p>ตอนนี้ระบบรองรับการดูสลิปเงินเดือนผ่านหน้า "เงินเดือน" โดยกด 👁 ที่แต่ละคน</p>
+  <p>สำหรับส่งอีเมลจริง ให้เชื่อมต่อ Gmail API เพิ่มเติมใน Apps Script</p>
+  </div></div>`;
+  return html;
+}
+
+function renderDeduction() {
+  if (!attData.length) return `<div style="max-width:500px;margin:40px auto">${payData.length?`<div style="margin-bottom:14px;padding:10px;background:var(--gnb);border:1px solid rgba(34,214,122,.2);border-radius:8px;font-size:11px;color:var(--gn)">✓ มีข้อมูลเงินเดือน ${payData.length} คน — จับคู่อัตโนมัติ</div>`:""} ${makeUploadZone("att2","⏰ Import ไฟล์ลงเวลา","ไฟล์ Finger Scan รายเดือน","pp","att")}${gsConnected?`<div style="margin-top:12px;text-align:center"><button class="btn btn-blue" onclick="gsLoad('Attendance')">หรือ โหลดจาก Google Sheet</button></div>`:""}</div>`;
+  const data = attData.filter(a=>a.name.includes(searchQ)||a.id.includes(searchQ));
+  const totalDed = attData.reduce((s,a)=>s+a.ded,0);
+  let html = `<div class="cards">`;
+  [{l:"หักสายรวม",v:"฿"+fmt(totalDed),c:"rd"},{l:"คนสาย",v:attData.filter(a=>a.late>0).length,c:"or"},{l:"ครั้งสาย",v:attData.reduce((s,a)=>s+a.late,0),c:"yw"},{l:"หักครึ่งวัน",v:attData.reduce((s,a)=>s+a.halfCt,0)+" ครั้ง",c:"pp"}].forEach(d=>{
+    html += `<div class="card"><div class="card-label">${d.l}</div><div class="card-value" style="color:var(--${d.c});margin-top:4px">${d.v}</div></div>`;
+  }); html += `</div>`;
+  html += `<div style="display:flex;gap:6px;margin-bottom:10px;padding:7px 10px;background:var(--cd);border:1px solid var(--bd2);border-radius:6px;flex-wrap:wrap;align-items:center"><span style="font-size:10px;color:var(--t3);font-weight:600">กฎ:</span><span class="tag tb">09:00</span><span class="tag ty">09:01-09:30 ฿50/นาที</span><span class="tag tr">เกิน 09:30 ½วัน</span><span class="tag to">รายวัน ½=176</span><span class="tag tc">ประจำ ½=200</span>`;
+  if(gsConnected) html += `<button class="btn btn-green btn-sm" style="margin-left:auto" onclick="gsSave('Attendance')">💾 บันทึก</button>`;
+  html += `<button class="btn btn-sec btn-sm" style="margin-left:${gsConnected?"0":"auto"}" onclick="clearAtt()">เปลี่ยนไฟล์</button></div>`;
+  html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">หักเงิน — ${attFile} (${data.length} คน)</span><div class="search-box"><input placeholder="ค้นหา..." value="${searchQ}" oninput="searchQ=this.value;render()"></div></div>`;
+  html += `<table><thead><tr><th>พนักงาน</th><th>ประเภท</th><th>อัตรา</th><th>ทำงาน</th><th>สาย</th><th>หักนาที</th><th>หักครึ่งวัน</th><th>รวมหัก</th><th>สถานะ</th><th></th></tr></thead><tbody>`;
+  data.forEach((a,i) => {
+    const ai = attData.indexOf(a);
+    const minDed = a.daily.filter(d=>d.tp==="min").reduce((s,d)=>s+d.dd,0);
+    html += `<tr><td><div class="emp"><div class="avatar" style="background:${GRADS[i%8]}">${a.name.substring(0,2)}</div><div><div class="emp-name">${a.name}</div><div class="emp-sub">${a.id}</div></div></div></td>
+    <td><span class="tag ${a.tp==="รายวัน"?"to":"tc"}">${a.tp}</span></td>
+    <td class="mono" style="font-size:10px">฿${a.rate}</td><td class="mono fw7">${a.work}</td>
+    <td>${a.late>0?`<span class="tag tr">${a.late}</span>`:"-"}</td>
+    <td>${minDed?`<span class="mono fw7" style="color:var(--or)">฿${fmt(minDed)}</span>`:"-"}</td>
+    <td>${a.halfCt>0?`<span class="mono fw7" style="color:var(--pp)">${a.halfCt}x${a.rate/2}=฿${fmt(a.halfCt*a.rate/2)}</span>`:"-"}</td>
+    <td>${a.ded>0?`<span class="mono fw7" style="color:var(--rd)">-฿${fmt(a.ded)}</span>`:`<span style="color:var(--gn)">฿0</span>`}</td>
+    <td>${a.ded===0?`<span class="tag tg">✓</span>`:a.halfCt>0?`<span class="tag tp">½วัน</span>`:`<span class="tag to">นาที</span>`}</td>
+    <td>${a.daily.length?`<button class="icon-btn" onclick="showAttDetail(${ai})">👁</button>`:""}</td></tr>`;
+  });
+  html += `</tbody></table><div class="tbl-foot"><span style="color:var(--t3)">${data.length} คน · ½วัน ${attData.reduce((s,a)=>s+a.halfCt,0)}</span><span class="mono fw7" style="color:var(--rd);font-size:14px">รวม -฿${fmt(data.reduce((s,a)=>s+a.ded,0))}</span></div></div>`;
+  return html;
+}
+
+function renderAttendance() {
+  if (!attData.length) return `<div style="text-align:center;padding:60px;color:var(--t3)">Import ไฟล์ลงเวลาที่หน้า "หักขาด/ลา/สาย" ก่อน</div>`;
+  let html = `<div class="tbl"><div class="tbl-head"><span class="tbl-title">สรุปเข้างาน (${attData.length} คน)</span></div><table><thead><tr><th>พนักงาน</th><th>ทำงาน</th><th>สาย</th><th>ลา</th><th>อัตรา</th><th>สถานะ</th></tr></thead><tbody>`;
+  attData.forEach((a,i) => {
+    const p = Math.round(a.work/23*100);
+    const pc = p>=95?"gn":p>=85?"yw":"rd";
+    html += `<tr><td><div class="emp"><div class="avatar" style="background:${GRADS[i%8]}">${a.name.substring(0,2)}</div><div><div class="emp-name">${a.name}</div><div class="emp-sub">${a.id}</div></div></div></td>
+    <td class="mono fw7">${a.work}</td><td>${a.late>0?`<span class="tag tr">${a.late}</span>`:"0"}</td><td>${a.leave>0?`<span class="tag ty">${a.leave}</span>`:"0"}</td>
+    <td><span class="pbar"><span class="pfill" style="width:${p}%;background:var(--${pc})"></span></span> <span class="mono" style="font-size:10px;font-weight:600;color:var(--${pc})">${p}%</span></td>
+    <td><span class="tag t${pc[0]}">${p>=95?"ดีเยี่ยม":p>=85?"ปกติ":"ปรับปรุง"}</span></td></tr>`;
+  });
+  html += `</tbody></table></div>`;
+  return html;
+}
+
+function renderLeave() {
+  const leaves = [{id:1,name:"สุจารินทร์ จันทร์ทิพย์",type:"ลากิจ",start:"2026-02-09",end:"2026-02-10",days:2,status:"approved",reason:"ธุระส่วนตัว"},{id:2,name:"วิชญาดา แสงสว่าง",type:"ลาป่วย",start:"2026-02-03",end:"2026-02-06",days:4,status:"approved",reason:"ไข้หวัด"},{id:3,name:"สุทธิพงษ์ ปลัดยศ",type:"ลาพักร้อน",start:"2026-03-10",end:"2026-03-12",days:3,status:"pending",reason:"พักผ่อนประจำปี"},{id:4,name:"ธนากานต์ แสงรัตน์",type:"ลากิจ",start:"2026-03-05",end:"2026-03-05",days:1,status:"pending",reason:"ทำธุระธนาคาร"}];
+  let html = `<div class="tbl"><div class="tbl-head"><span class="tbl-title">คำขอลา</span></div><table><thead><tr><th>พนักงาน</th><th>ประเภท</th><th>เริ่ม</th><th>สิ้นสุด</th><th>วัน</th><th>เหตุผล</th><th>สถานะ</th></tr></thead><tbody>`;
+  leaves.forEach(l => {
+    const tc = l.type==="ลาป่วย"?"tr":l.type==="ลาพักร้อน"?"tb":"tp";
+    const sc = l.status==="approved"?"tg":l.status==="rejected"?"tr":"ty";
+    const sl = l.status==="approved"?"อนุมัติ":l.status==="rejected"?"ปฏิเสธ":"รออนุมัติ";
+    html += `<tr><td class="emp-name">${l.name}</td><td><span class="tag ${tc}">${l.type}</span></td><td>${l.start}</td><td>${l.end}</td><td class="mono fw7">${l.days}</td><td style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.reason}</td><td><span class="tag ${sc}">${sl}</span></td></tr>`;
+  });
+  html += `</tbody></table></div>`;
+  return html;
+}
+
+function renderSettings() {
+  let html = `<div style="max-width:600px;margin:0 auto"><div style="background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:24px;margin-bottom:18px">
+  <h3 style="font-size:16px;font-weight:700;margin-bottom:18px">🔗 เชื่อมต่อ Google Sheet</h3>
+  <div class="conn-bar"><div class="conn-dot ${gsConnected?"conn-on":"conn-off"}"></div>${gsConnected?"เชื่อมต่อแล้ว ✓":"ยังไม่ได้เชื่อมต่อ"}</div>`;
+  [{n:"1",t:"สร้าง Google Sheet ใหม่",d:"สร้าง Spreadsheet ใหม่ใน Google Drive"},{n:"2",t:"วาง Apps Script",d:"Extensions → Apps Script → วางโค้ดจากไฟล์ <b>Code.gs</b> → Save"},{n:"3",t:"สร้าง Sheet",d:"กด Run → <b>setupSheets</b> (สร้าง Payroll + Attendance)"},{n:"4",t:"Deploy",d:"Deploy → New Deployment → Web App → Execute as: <b>Me</b> → Who: <b>Anyone</b> → Deploy"},{n:"5",t:"วาง URL",d:"คัดลอก Web App URL → วางในช่องด้านล่าง"}].forEach((s,i) => {
+    html += `<div style="display:flex;gap:12px;margin-bottom:14px;padding-bottom:14px;${i<4?"border-bottom:1px solid var(--bd2)":""}"><div style="width:26px;height:26px;background:var(--blb);color:var(--bl);border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;flex-shrink:0">${s.n}</div><div><div style="font-size:13px;font-weight:600;margin-bottom:2px">${s.t}</div><div style="font-size:11px;color:var(--t3)">${s.d}</div></div></div>`;
+  });
+  html += `<div class="field"><label>Google Apps Script Web App URL</label><div style="display:flex;gap:8px"><input id="gs-url-input" value="${gsUrl}" placeholder="https://script.google.com/macros/s/xxxxx/exec"><button class="btn ${gsConnected?"btn-green":"btn-blue"}" onclick="gsUrl=document.getElementById('gs-url-input').value;gsConnect()" style="white-space:nowrap">${gsConnected?"✓ เชื่อมต่อแล้ว":"เชื่อมต่อ"}</button></div></div></div>`;
+
+  if (gsConnected) {
+    html += `<div style="background:var(--cd);border:1px solid var(--bd);border-radius:var(--r);padding:24px">
+    <h3 style="font-size:14px;font-weight:700;margin-bottom:14px">📊 จัดการข้อมูล</h3>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <button class="btn btn-blue" onclick="gsLoad('Employees')" style="justify-content:center;padding:14px">📥 โหลดพนักงาน</button>
+      <button class="btn btn-green" onclick="gsSaveEmployees()" ${empData.length?"":"disabled"} style="justify-content:center;padding:14px">💾 บันทึกพนักงาน (${empData.length})</button>
+      <button class="btn btn-blue" onclick="gsLoad('Payroll')" style="justify-content:center;padding:14px">📥 โหลดเงินเดือน</button>
+      <button class="btn btn-blue" onclick="gsLoad('Attendance')" style="justify-content:center;padding:14px">📥 โหลดลงเวลา</button>
+      <button class="btn btn-green" onclick="gsSave('Payroll')" ${payData.length?"":"disabled"} style="justify-content:center;padding:14px">💾 บันทึกเงินเดือน (${payData.length})</button>
+      <button class="btn btn-green" onclick="gsSave('Attendance')" ${attData.length?"":"disabled"} style="justify-content:center;padding:14px">💾 บันทึกลงเวลา (${attData.length})</button>
+    </div></div>`;
+  }
+  html += `</div>`;
+  return html;
+}
+
+// ===== EMPLOYEE MODULE =====
+const EMP_FIELDS = [
+  {k:"id",l:"รหัสพนักงาน",ph:"เช่น T001",w:"half"},
+  {k:"name",l:"ชื่อ - นามสกุล",ph:"ชื่อจริง นามสกุล",w:"half"},
+  {k:"nick",l:"ชื่อเล่น",ph:"ชื่อเล่น",w:"half"},
+  {k:"phone",l:"โทรศัพท์",ph:"08x-xxx-xxxx",w:"half"},
+  {k:"email",l:"อีเมล",ph:"name@themt.com",w:"half"},
+  {k:"idCard",l:"เลขบัตรประชาชน",ph:"x-xxxx-xxxxx-xx-x",w:"half"},
+  {k:"pos",l:"ตำแหน่ง",ph:"เช่น แอดมิน, Telesales",w:"half"},
+  {k:"dept",l:"แผนก",ph:"เช่น ฝ่ายขาย, บัญชี",w:"half"},
+  {k:"type",l:"ประเภท",ph:"ประจำ / รายวัน / รายเดือน",w:"half",sel:["ประจำ","รายวัน","รายเดือน","ทดลองงาน"]},
+  {k:"startDate",l:"วันที่เริ่มงาน",ph:"YYYY-MM-DD",w:"half",tp:"date"},
+  {k:"sal",l:"เงินเดือน (บาท)",ph:"0",w:"half",tp:"number"},
+  {k:"bank",l:"ธนาคาร",ph:"เช่น SCB, กรุงไทย",w:"half"},
+  {k:"acct",l:"เลขบัญชี",ph:"xxxxxxxxxx",w:"half"},
+  {k:"status",l:"สถานะ",ph:"",w:"half",sel:["ปกติ","ทดลองงาน","ลาออก","พักงาน"]},
+  {k:"address",l:"ที่อยู่",ph:"ที่อยู่ปัจจุบัน",w:"full"},
+  {k:"emergency",l:"ผู้ติดต่อฉุกเฉิน",ph:"ชื่อ ความสัมพันธ์",w:"half"},
+  {k:"emergencyPhone",l:"เบอร์ฉุกเฉิน",ph:"08x-xxx-xxxx",w:"half"},
+  {k:"note",l:"หมายเหตุ",ph:"หมายเหตุเพิ่มเติม",w:"full"},
+];
+const EMP_DEFAULT = {id:"",name:"",nick:"",phone:"",email:"",idCard:"",pos:"",dept:"",type:"ประจำ",startDate:"",sal:0,bank:"",acct:"",address:"",emergency:"",emergencyPhone:"",status:"ปกติ",note:""};
+
+function newEmpId() {
+  if (!empData.length) return "T001";
+  const nums = empData.map(e => parseInt((e.id||"").replace("T",""))||0);
+  return "T" + String(Math.max(...nums) + 1).padStart(3,"0");
+}
+
+function openEmpForm(idx) {
+  editEmpIdx = idx;
+  const isNew = idx === -1;
+  const emp = isNew ? {...EMP_DEFAULT, id: newEmpId()} : {...empData[idx]};
+  let html = `<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">`;
+  EMP_FIELDS.forEach(f => {
+    const val = emp[f.k] || "";
+    const full = f.w === "full" ? 'style="grid-column:1/-1"' : '';
+    html += `<div class="field" ${full}><label>${f.l}</label>`;
+    if (f.sel) {
+      html += `<select id="ef-${f.k}" style="width:100%;padding:8px 12px;background:var(--inp);border:1px solid var(--bd);border-radius:6px;color:var(--t1);font-size:12px;font-family:inherit">`;
+      f.sel.forEach(o => { html += `<option value="${o}" ${val===o?"selected":""}>${o}</option>`; });
+      html += `</select>`;
+    } else {
+      html += `<input id="ef-${f.k}" value="${val}" placeholder="${f.ph}" type="${f.tp||"text"}" style="width:100%;padding:8px 12px;background:var(--inp);border:1px solid var(--bd);border-radius:6px;color:var(--t1);font-size:12px;font-family:inherit;outline:none">`;
+    }
+    html += `</div>`;
+  });
+  html += `</div>`;
+  html += `<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--bd2)">`;
+  if (!isNew) html += `<button class="btn" style="background:var(--rdb);color:var(--rd);margin-right:auto" onclick="deleteEmp(${idx})">🗑 ลบ</button>`;
+  html += `<button class="btn btn-sec" onclick="closeModal()">ยกเลิก</button>`;
+  html += `<button class="btn btn-blue" onclick="saveEmpForm()">${isNew?"➕ เพิ่มพนักงาน":"💾 บันทึก"}</button></div>`;
+  openModal(isNew ? "เพิ่มพนักงานใหม่" : "แก้ไข — " + emp.name, html);
+}
+
+function saveEmpForm() {
+  const emp = {};
+  EMP_FIELDS.forEach(f => {
+    const el = document.getElementById("ef-" + f.k);
+    emp[f.k] = el ? (f.tp === "number" ? Number(el.value)||0 : el.value.trim()) : "";
+  });
+  if (!emp.name) { toast("กรุณากรอกชื่อ", "err"); return; }
+  if (!emp.id) emp.id = newEmpId();
+  if (editEmpIdx === -1) { empData.push(emp); toast("เพิ่ม " + emp.name + " สำเร็จ ✓"); }
+  else { empData[editEmpIdx] = emp; toast("อัปเดต " + emp.name + " สำเร็จ ✓"); }
+  closeModal();
+  if (gsConnected) gsSaveEmployees();
+  renderNav(); render();
+}
+
+function deleteEmp(idx) {
+  if (!confirm("ลบพนักงาน " + empData[idx].name + " ?")) return;
+  const name = empData[idx].name;
+  empData.splice(idx, 1);
+  toast("ลบ " + name + " แล้ว");
+  closeModal();
+  if (gsConnected) gsSaveEmployees();
+  renderNav(); render();
+}
+
+function showEmpProfile(idx) {
+  const e = empData[idx]; if(!e) return;
+  const typeC = e.type==="ประจำ"?"tb":e.type==="รายวัน"?"to":e.type==="รายเดือน"?"tc":"ty";
+  const statC = e.status==="ปกติ"?"tg":e.status==="ทดลองงาน"?"ty":e.status==="ลาออก"?"tr":"to";
+  let html = `<div class="emp-profile-hd">`;
+  html += `<div class="emp-avatar-lg" style="background:${GRADS[idx%8]}">${e.name.substring(0,2)}</div>`;
+  html += `<div style="flex:1"><div style="font-size:18px;font-weight:800">${e.name}</div>`;
+  html += `<div style="font-size:12px;color:var(--t3);margin-top:2px">${e.nick?e.nick+" · ":""}${e.id}</div>`;
+  html += `<div style="display:flex;gap:4px;margin-top:6px"><span class="tag ${typeC}">${e.type}</span><span class="tag ${statC}">${e.status}</span></div>`;
+  html += `</div></div>`;
+
+  html += `<div class="emp-info-grid">`;
+  const infoItems = [
+    {l:"ตำแหน่ง",v:e.pos||"-"},{l:"แผนก",v:e.dept||"-"},{l:"โทรศัพท์",v:e.phone||"-"},{l:"อีเมล",v:e.email||"-"},
+    {l:"เงินเดือน",v:e.sal?"฿"+fmt(e.sal):"-"},{l:"วันที่เริ่มงาน",v:e.startDate||"-"},
+    {l:"ธนาคาร",v:e.bank||"-"},{l:"เลขบัญชี",v:e.acct||"-"},
+    {l:"บัตรประชาชน",v:e.idCard||"-"},{l:"สถานะ",v:e.status||"-"},
+  ];
+  infoItems.forEach(it => { html += `<div class="emp-info-item"><label>${it.l}</label><span>${it.v}</span></div>`; });
+  if (e.address) html += `<div class="emp-info-item" style="grid-column:1/-1"><label>ที่อยู่</label><span>${e.address}</span></div>`;
+  if (e.emergency) html += `<div class="emp-info-item"><label>ผู้ติดต่อฉุกเฉิน</label><span>${e.emergency}</span></div>`;
+  if (e.emergencyPhone) html += `<div class="emp-info-item"><label>เบอร์ฉุกเฉิน</label><span>${e.emergencyPhone}</span></div>`;
+  if (e.note) html += `<div class="emp-info-item" style="grid-column:1/-1"><label>หมายเหตุ</label><span>${e.note}</span></div>`;
+  html += `</div>`;
+
+  html += `<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;padding-top:14px;border-top:1px solid var(--bd2)">`;
+  html += `<button class="btn btn-sec" onclick="closeModal()">ปิด</button>`;
+  html += `<button class="btn btn-blue" onclick="closeModal();openEmpForm(${idx})">✏️ แก้ไข</button></div>`;
+  openModal("โปรไฟล์พนักงาน", html);
+}
+
+function importEmpsFromPayroll() {
+  if (!payData.length) { toast("ไม่มีข้อมูลเงินเดือน", "info"); return; }
+  let added = 0;
+  payData.forEach((p, i) => {
+    const exists = empData.some(e => e.name === p.name);
+    if (!exists) {
+      empData.push({
+        id: newEmpId(), name: p.name, nick: p.nick, phone: "", email: p.email,
+        idCard: "", pos: p.pos, dept: "", type: p.pos.includes("รายวัน")?"รายวัน":p.pos.includes("รายเดือน")?"รายเดือน":"ประจำ",
+        startDate: "", sal: p.sal, bank: p.bank, acct: p.acct,
+        address: "", emergency: "", emergencyPhone: "", status: "ปกติ", note: ""
+      });
+      added++;
+    }
+  });
+  toast(added ? "เพิ่ม " + added + " คนจากข้อมูลเงินเดือน ✓" : "พนักงานทุกคนมีอยู่แล้ว", added ? "ok" : "info");
+  if (added && gsConnected) gsSaveEmployees();
+  renderNav(); render();
+}
+
+function renderEmployees() {
+  const fEmp = empData.filter(e => e.name.includes(searchQ) || e.nick.includes(searchQ) || e.id.includes(searchQ) || e.pos.includes(searchQ) || e.dept.includes(searchQ));
+  const active = empData.filter(e => e.status === "ปกติ" || e.status === "ทดลองงาน").length;
+  const trial = empData.filter(e => e.status === "ทดลองงาน").length;
+  const depts = [...new Set(empData.map(e => e.dept).filter(Boolean))];
+  const positions = [...new Set(empData.map(e => e.pos).filter(Boolean))];
+
+  let html = `<div class="cards">`;
+  [{l:"พนักงานทั้งหมด",v:empData.length,c:"bl"},{l:"ทำงานอยู่",v:active,c:"gn"},{l:"ทดลองงาน",v:trial,c:"yw"},{l:"แผนก",v:depts.length||"-",c:"pp"}].forEach(d => {
+    html += `<div class="card"><div class="card-label">${d.l}</div><div class="card-value" style="color:var(--${d.c});margin-top:4px">${d.v}</div></div>`;
+  }); html += `</div>`;
+
+  // Action bar
+  html += `<div style="display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap;align-items:center">`;
+  html += `<button class="btn btn-blue" onclick="openEmpForm(-1)">➕ เพิ่มพนักงาน</button>`;
+  if (payData.length) html += `<button class="btn btn-sec" onclick="importEmpsFromPayroll()">📥 ดึงจากข้อมูลเงินเดือน (${payData.length})</button>`;
+  if (gsConnected) {
+    html += `<button class="btn btn-sec" onclick="gsLoad('Employees')">📥 โหลดจาก Sheet</button>`;
+    if (empData.length) html += `<button class="btn btn-green btn-sm" onclick="gsSaveEmployees()">💾 บันทึก</button>`;
+  }
+  html += `<div class="search-box" style="margin-left:auto"><input placeholder="ค้นหาพนักงาน..." value="${searchQ}" oninput="searchQ=this.value;render()"></div>`;
+  html += `</div>`;
+
+  // Department/Position stats
+  if (depts.length || positions.length) {
+    html += `<div class="emp-stat">`;
+    depts.forEach(d => {
+      const ct = empData.filter(e => e.dept === d).length;
+      html += `<div class="emp-stat-item"><span class="tag tp">${d}</span><span class="mono fw7" style="font-size:11px">${ct}</span></div>`;
+    });
+    positions.forEach(p => {
+      const ct = empData.filter(e => e.pos === p).length;
+      html += `<div class="emp-stat-item"><span class="tag tc">${p}</span><span class="mono fw7" style="font-size:11px">${ct}</span></div>`;
+    });
+    html += `</div>`;
+  }
+
+  if (!empData.length) {
+    html += `<div style="text-align:center;padding:60px 20px">`;
+    html += `<div style="font-size:48px;margin-bottom:12px">👥</div>`;
+    html += `<div style="font-size:16px;font-weight:700;margin-bottom:6px">ยังไม่มีข้อมูลพนักงาน</div>`;
+    html += `<div style="font-size:12px;color:var(--t3);margin-bottom:16px">เพิ่มพนักงานทีละคน หรือดึงจากข้อมูลเงินเดือนที่ Import ไว้</div>`;
+    html += `<button class="btn btn-blue" onclick="openEmpForm(-1)">➕ เพิ่มพนักงานคนแรก</button>`;
+    if (payData.length) html += ` <button class="btn btn-sec" onclick="importEmpsFromPayroll()">📥 ดึงจากเงินเดือน (${payData.length})</button>`;
+    if (gsConnected) html += ` <button class="btn btn-sec" onclick="gsLoad('Employees')">📥 โหลดจาก Google Sheet</button>`;
+    html += `</div>`;
+    return html;
+  }
+
+  // Employee cards view
+  html += `<div class="emp-grid">`;
+  fEmp.forEach((e, fi) => {
+    const idx = empData.indexOf(e);
+    const typeC = e.type==="ประจำ"?"tb":e.type==="รายวัน"?"to":e.type==="รายเดือน"?"tc":"ty";
+    const statC = e.status==="ปกติ"?"tg":e.status==="ทดลองงาน"?"ty":e.status==="ลาออก"?"tr":"to";
+    html += `<div class="emp-card" onclick="showEmpProfile(${idx})">`;
+    html += `<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">`;
+    html += `<div class="avatar" style="background:${GRADS[idx%8]};width:38px;height:38px;border-radius:10px;font-size:13px">${e.name.substring(0,2)}</div>`;
+    html += `<div style="flex:1;min-width:0"><div class="emp-name" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${e.name}</div>`;
+    html += `<div class="emp-sub">${e.nick?e.nick+" · ":""}${e.id}</div></div>`;
+    html += `<button class="icon-btn" onclick="event.stopPropagation();openEmpForm(${idx})" title="แก้ไข">✏️</button>`;
+    html += `</div>`;
+    html += `<div style="display:flex;gap:4px;margin-bottom:8px"><span class="tag ${typeC}">${e.type}</span><span class="tag ${statC}">${e.status}</span></div>`;
+    html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;font-size:10px">`;
+    html += `<div style="color:var(--t3)">ตำแหน่ง</div><div style="color:var(--t1);font-weight:500;text-align:right">${e.pos||"-"}</div>`;
+    html += `<div style="color:var(--t3)">แผนก</div><div style="color:var(--t1);font-weight:500;text-align:right">${e.dept||"-"}</div>`;
+    if (e.sal) { html += `<div style="color:var(--t3)">เงินเดือน</div><div class="mono fw7" style="color:var(--bl);text-align:right;font-size:11px">฿${fmt(e.sal)}</div>`; }
+    if (e.phone) { html += `<div style="color:var(--t3)">โทร</div><div style="color:var(--t1);text-align:right">${e.phone}</div>`; }
+    html += `</div></div>`;
+  });
+  html += `</div>`;
+
+  // Table view toggle
+  html += `<div class="tbl"><div class="tbl-head"><span class="tbl-title">ตารางพนักงาน (${fEmp.length} คน)</span></div>`;
+  html += `<div style="overflow-x:auto"><table><thead><tr><th>พนักงาน</th><th>ตำแหน่ง</th><th>แผนก</th><th>ประเภท</th><th>เงินเดือน</th><th>โทร</th><th>เริ่มงาน</th><th>สถานะ</th><th></th></tr></thead><tbody>`;
+  fEmp.forEach((e, fi) => {
+    const idx = empData.indexOf(e);
+    const typeC = e.type==="ประจำ"?"tb":e.type==="รายวัน"?"to":e.type==="รายเดือน"?"tc":"ty";
+    const statC = e.status==="ปกติ"?"tg":e.status==="ทดลองงาน"?"ty":e.status==="ลาออก"?"tr":"to";
+    html += `<tr>`;
+    html += `<td><div class="emp"><div class="avatar" style="background:${GRADS[idx%8]}">${e.name.substring(0,2)}</div><div><div class="emp-name">${e.name}</div><div class="emp-sub">${e.nick?e.nick+" · ":""}${e.id}</div></div></div></td>`;
+    html += `<td>${e.pos||"-"}</td><td>${e.dept||"-"}</td>`;
+    html += `<td><span class="tag ${typeC}">${e.type}</span></td>`;
+    html += `<td>${e.sal?`<span class="mono fw7" style="color:var(--bl)">฿${fmt(e.sal)}</span>`:"-"}</td>`;
+    html += `<td style="font-size:10px">${e.phone||"-"}</td>`;
+    html += `<td style="font-size:10px">${e.startDate||"-"}</td>`;
+    html += `<td><span class="tag ${statC}">${e.status}</span></td>`;
+    html += `<td><button class="icon-btn" onclick="showEmpProfile(${idx})">👁</button><button class="icon-btn" onclick="openEmpForm(${idx})">✏️</button></td>`;
+    html += `</tr>`;
+  });
+  html += `</tbody></table></div></div>`;
+  return html;
+}
+
+// ===== INIT =====
+renderNav();
+render();
+if (gsUrl) gsConnect();
+</script>
+</body>
+</html>
