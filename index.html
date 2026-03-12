@@ -394,95 +394,113 @@ function parseAttendance(wb) {
 
 function parseLeave(wb) {
   console.log("[HR] parseLeave sheets:", wb.SheetNames);
-  // Each sheet = one month (มกราคม, กุมภาพันธ์, ...)
   const monthSheets = wb.SheetNames.filter(s => !s.match(/^Sheet\d*$/i));
-  const empMap = {}; // name → {nick, months:[]}
+  const empMap = {};
+  
+  // Safe string helper
+  function S(v) { return (v === null || v === undefined) ? "" : String(v).trim(); }
   
   monthSheets.forEach(monthName => {
-    const ws = wb.Sheets[monthName];
-    const rows = XLSX.utils.sheet_to_json(ws, {header:1});
-    if (rows.length < 3) return;
-    
-    // Find header row (look for "ชื่อ" or "รายการ")
-    let hdrRow = 0;
-    for (let i = 0; i < Math.min(rows.length, 3); i++) {
-      if (rows[i] && rows[i].some(c => String(c||"").includes("ชื่อ"))) { hdrRow = i; break; }
-    }
-    const hdr = (rows[hdrRow]||[]).map(h => String(h||"").trim());
-    
-    // Find summary columns by header names in row after header (row 2 usually has day numbers + summary labels)
-    let sumRow = hdrRow + 1;
-    const sumHdr = (rows[sumRow]||[]).map(h => String(h||"").trim());
-    
-    // Find indices
-    let colSick = -1, colPers = -1, colHalf = -1, colAbsent = -1;
-    for (let c = 0; c < sumHdr.length; c++) {
-      const v = sumHdr[c];
-      if (v.includes("ลาป่วย")) colSick = c;
-      else if (v.includes("ลากิจ")) colPers = c;
-      else if (v.includes("ครึ่งวัน")) colHalf = c;
-      else if (v.includes("ขาดงาน") || v.includes("ขาด")) colAbsent = c;
-    }
-    // Also check header row for summary
-    for (let c = 0; c < hdr.length; c++) {
-      const v = hdr[c];
-      if (v === "สรุป" || v.includes("ลาป่วย")) { if (colSick<0) colSick = c; }
-    }
-    console.log("[HR] Leave month:", monthName, "sumCols: sick=", colSick, "pers=", colPers, "half=", colHalf, "absent=", colAbsent);
-    
-    // Find name/nick/remain columns
-    const colName = hdr.findIndex(h => h.includes("ชื่อ") && !h.includes("เล่น"));
-    const colNick = hdr.findIndex(h => h.includes("เล่น"));
-    const colSickRem = hdr.findIndex(h => h.includes("ลาป่วย") && h.includes("คงเหลือ"));
-    const colPersRem = hdr.findIndex(h => h.includes("ลากิจ") && h.includes("คงเหลือ"));
-    
-    // Parse employee rows (start after header + day-number row)
-    for (let i = sumRow + 1; i < rows.length; i++) {
-      const r = rows[i];
-      if (!r) continue;
-      const num = r[0];
-      if (num === undefined || num === null || num === "") continue;
-      if (isNaN(Number(num))) continue; // skip non-number rows
+    try {
+      const ws = wb.Sheets[monthName];
+      if (!ws) return;
+      const rows = XLSX.utils.sheet_to_json(ws, {header:1, defval:""});
+      if (!rows || rows.length < 3) return;
+      console.log("[HR] Leave sheet:", monthName, "rows:", rows.length);
       
-      const name = String(r[colName >= 0 ? colName : 1] || "").trim();
-      if (!name) continue;
-      const nick = String(r[colNick >= 0 ? colNick : 2] || "").trim();
+      // Find header row (row 0 usually)
+      let hdrRow = 0;
+      for (let i = 0; i < Math.min(rows.length, 3); i++) {
+        if (!rows[i]) continue;
+        const hasName = rows[i].some(function(c) { return S(c).indexOf("ชื่อ") >= 0; });
+        if (hasName) { hdrRow = i; break; }
+      }
       
-      const sickRemain = Number(r[colSickRem >= 0 ? colSickRem : 3]) || 0;
-      const persRemain = colPersRem >= 0 ? r[colPersRem] : r[4];
-      // Handle "3 วันครึ่ง" format
-      let persRemainNum = 0;
-      if (typeof persRemain === "number") persRemainNum = persRemain;
-      else if (persRemain) { const m = String(persRemain).match(/(\d+\.?\d*)/); if (m) persRemainNum = parseFloat(m[1]); }
+      // Build safe header arrays
+      const hdr = [];
+      if (rows[hdrRow]) { for (let c = 0; c < rows[hdrRow].length; c++) hdr[c] = S(rows[hdrRow][c]); }
       
-      const sick = Number(colSick >= 0 ? r[colSick] : 0) || 0;
-      const personal = Number(colPers >= 0 ? r[colPers] : 0) || 0;
-      const half = Number(colHalf >= 0 ? r[colHalf] : 0) || 0;
-      const absent = Number(colAbsent >= 0 ? r[colAbsent] : 0) || 0;
+      let sumRow = hdrRow + 1;
+      const sumHdr = [];
+      if (rows[sumRow]) { for (let c = 0; c < rows[sumRow].length; c++) sumHdr[c] = S(rows[sumRow][c]); }
       
-      if (!empMap[name]) empMap[name] = { nick, months: [] };
-      empMap[name].months.push({
-        month: monthName,
-        sickRemain: sickRemain,
-        persRemain: persRemainNum,
-        sick, personal, half, absent,
-        total: sick + personal + half * 0.5 + absent
-      });
+      console.log("[HR] Headers:", hdr.slice(0, 8), "SumRow:", sumHdr.slice(35, 42));
+      
+      // Find summary columns from sumRow (ลาป่วย, ลากิจ, ครึ่งวัน, ขาดงาน)
+      let colSick = -1, colPers = -1, colHalf = -1, colAbsent = -1;
+      for (let c = 0; c < sumHdr.length; c++) {
+        var v = sumHdr[c] || "";
+        if (v.indexOf("ลาป่วย") >= 0 && colSick < 0) colSick = c;
+        else if (v.indexOf("ลากิจ") >= 0 && colPers < 0) colPers = c;
+        else if (v.indexOf("ครึ่งวัน") >= 0 && colHalf < 0) colHalf = c;
+        else if ((v.indexOf("ขาดงาน") >= 0 || v === "ขาด") && colAbsent < 0) colAbsent = c;
+      }
+      // Also check header row
+      for (let c = 0; c < hdr.length; c++) {
+        var v2 = hdr[c] || "";
+        if (v2 === "สรุป" && colSick < 0) colSick = c;
+      }
+      console.log("[HR]", monthName, "sumCols: sick=", colSick, "pers=", colPers, "half=", colHalf, "absent=", colAbsent);
+      
+      // Find name/nick/remain columns
+      var colName = -1, colNick = -1, colSickRem = -1, colPersRem = -1;
+      for (let c = 0; c < hdr.length; c++) {
+        var h = hdr[c] || "";
+        if (h.indexOf("ชื่อ") >= 0 && h.indexOf("เล่น") < 0 && colName < 0) colName = c;
+        if (h.indexOf("เล่น") >= 0 && colNick < 0) colNick = c;
+        if (h.indexOf("ลาป่วย") >= 0 && h.indexOf("คงเหลือ") >= 0 && colSickRem < 0) colSickRem = c;
+        if (h.indexOf("ลากิจ") >= 0 && h.indexOf("คงเหลือ") >= 0 && colPersRem < 0) colPersRem = c;
+      }
+      // Fallback: name=1, nick=2, sickRem=3, persRem=4
+      if (colName < 0) colName = 1;
+      if (colNick < 0) colNick = 2;
+      if (colSickRem < 0) colSickRem = 3;
+      if (colPersRem < 0) colPersRem = 4;
+      
+      // Parse employee rows
+      for (let i = sumRow + 1; i < rows.length; i++) {
+        var r = rows[i];
+        if (!r) continue;
+        var num = r[0];
+        if (num === undefined || num === null || num === "") continue;
+        if (isNaN(Number(num))) continue;
+        
+        var name = S(r[colName]);
+        if (!name) continue;
+        var nick = S(r[colNick]);
+        
+        var sickRemain = Number(r[colSickRem]) || 0;
+        var persRaw = r[colPersRem];
+        var persRemainNum = 0;
+        if (typeof persRaw === "number") persRemainNum = persRaw;
+        else if (persRaw) { var pm = S(persRaw).match(/(\d+\.?\d*)/); if (pm) persRemainNum = parseFloat(pm[1]); }
+        
+        var sick = colSick >= 0 ? (Number(r[colSick]) || 0) : 0;
+        var personal = colPers >= 0 ? (Number(r[colPers]) || 0) : 0;
+        var half = colHalf >= 0 ? (Number(r[colHalf]) || 0) : 0;
+        var absent = colAbsent >= 0 ? (Number(r[colAbsent]) || 0) : 0;
+        
+        if (!empMap[name]) empMap[name] = { nick: nick, months: [] };
+        empMap[name].months.push({
+          month: monthName, sickRemain: sickRemain, persRemain: persRemainNum,
+          sick: sick, personal: personal, half: half, absent: absent,
+          total: sick + personal + half * 0.5 + absent
+        });
+      }
+    } catch(sheetErr) {
+      console.error("[HR] Error parsing sheet", monthName, sheetErr);
     }
   });
   
-  // Convert to array
-  const result = Object.entries(empMap).map(([name, data]) => {
-    const latest = data.months[data.months.length - 1] || {};
-    const totSick = data.months.reduce((s, m) => s + m.sick, 0);
-    const totPers = data.months.reduce((s, m) => s + m.personal, 0);
-    const totHalf = data.months.reduce((s, m) => s + m.half, 0);
-    const totAbsent = data.months.reduce((s, m) => s + m.absent, 0);
+  var result = Object.entries(empMap).map(function(entry) {
+    var name = entry[0], data = entry[1];
+    var latest = data.months[data.months.length - 1] || {};
+    var totSick = 0, totPers = 0, totHalf = 0, totAbsent = 0;
+    data.months.forEach(function(m) { totSick += m.sick; totPers += m.personal; totHalf += m.half; totAbsent += m.absent; });
     return {
-      name, nick: data.nick, months: data.months,
-      sickRemain: latest.sickRemain || 0,
-      persRemain: latest.persRemain || 0,
-      totSick, totPers, totHalf, totAbsent,
+      name: name, nick: data.nick, months: data.months,
+      sickRemain: latest.sickRemain || 0, persRemain: latest.persRemain || 0,
+      totSick: totSick, totPers: totPers, totHalf: totHalf, totAbsent: totAbsent,
       totDays: totSick + totPers + totHalf * 0.5 + totAbsent
     };
   });
